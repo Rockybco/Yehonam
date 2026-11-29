@@ -33,15 +33,22 @@ yehonam-suds/
 │   ├── confirmation.js     Verifies the Stripe Checkout Session
 │   └── main.js             Navigation, general UI
 ├── lib/
+│   ├── admin-api.js        Server-side admin auth and shared helpers
 │   └── email.js            Transactional order-confirmation email
+├── admin/                  Isolated Vite/React admin dashboard source
+│   └── dist/               Generated build output (gitignored)
+├── supabase/migrations/    Proposed SQL migrations (review only)
+├── docs/                   Admin API, catalogue and dependency audits
 ├── tests/
-│   └── yehonam-api-tests.js Mocked API and email tests
+│   ├── yehonam-api-tests.js Mocked storefront API and email tests
+│   └── admin-integration-tests.js Admin/config isolation checks
 └── api/                    Vercel serverless functions
     ├── get-products.js     Fetches product list from Stripe
     ├── get-product.js      Fetches single product from Stripe
     ├── create-checkout.js  Creates Stripe Checkout Session
     ├── verify-order.js     Verifies completed payment
-    └── webhook.js          Handles Stripe webhook events
+    ├── webhook.js          Handles Stripe webhook events
+    └── admin/              Server-side admin API routes
 ```
 
 ---
@@ -115,7 +122,7 @@ security headers and pretty URLs. The serverless functions live in `api/`.
 ### 2.1 Import the project
 1. Push this repo to GitHub
 2. Vercel dashboard → Add New → Project → import the repo (framework preset: Other)
-3. Deploy — no build configuration needed (install command is `npm install --omit=dev`)
+3. Deploy — Vercel uses `npm install` and `npm run build` from `vercel.json` to build the isolated `/admin` bundle. The storefront itself remains static.
 
 ### 2.2 Add environment variables
 In Vercel: Project → Settings → Environment Variables
@@ -134,6 +141,15 @@ Add these:
 | `SMTP_PASS` | `REPLACE_WITH_HOSTINGER_SMTP_PASSWORD` | Yes for email | SMTP authentication password. Never commit this value. |
 | `EMAIL_FROM` | `orders@example.com` | Yes for email | Verified sender address used on transactional receipts. |
 | `EMAIL_FROM_NAME` | `Yehonam Suds` | No | Sender display name. Defaults to `Yehonam Suds`. |
+| `VITE_SUPABASE_URL` | `https://PROJECT.supabase.co` | For `/admin` | Public Supabase project URL used by the dashboard browser bundle. |
+| `VITE_SUPABASE_ANON_KEY` | `REPLACE_WITH_SUPABASE_ANON_KEY` | For `/admin` | Public anon key. Server routes still authorize every admin request. |
+| `SUPABASE_URL` | `https://PROJECT.supabase.co` | For `/api/admin/*` | Server-only Supabase URL. |
+| `SUPABASE_SERVICE_ROLE_KEY` | `REPLACE_WITH_SUPABASE_SERVICE_ROLE_KEY` | For `/api/admin/*` | Server-only service role key. Never prefix with `VITE_`. |
+| `SUPABASE_STORAGE_BUCKET` | `product-images` | No | Product image bucket. Defaults to `product-images`. |
+
+See `docs/admin-api.md` before configuring Supabase Auth or enabling the
+dashboard. Product CRUD writes to Stripe are intentionally disabled (`501`) in
+this integration branch.
 
 Copy `.env.example` to `.env` only for local development. Keep real secrets in
 Vercel environment variables and never commit `.env`, API keys, webhook secrets
@@ -170,7 +186,9 @@ sends the order confirmation email **only** when Stripe reports
 `payment_status === 'paid'`. Unpaid and `no_payment_required` sessions do not
 receive an email.
 
-Failed payments and refunds are logged only. There is no order database.
+Failed payments and refunds are logged only. The live storefront still has no
+order database; the Supabase order tables in `supabase/migrations/` are proposed
+and have not been applied or wired into the webhook on this branch.
 
 ### 3.2 Duplicate-email protection
 `lib/email.js` stores `yehonam_order_email_status: 'sent'` in PaymentIntent
@@ -287,10 +305,12 @@ does not send real email.
 - [ ] Mobile layout works
 - [ ] All nav links work
 
-Note: this project has no order database. The confirmation page reads the
-Checkout Session from Stripe each time it loads. Order confirmation emails are
-sent by the Stripe webhook through Hostinger SMTP; see Step 3. Stripe receipts
-can also be enabled separately in the Stripe Dashboard.
+Note: the live storefront still has no order database. The confirmation page
+reads the Checkout Session from Stripe each time it loads. Order confirmation
+emails are sent by the Stripe webhook through Hostinger SMTP; see Step 3. The
+Supabase order tables are prepared in `supabase/migrations/` but are not applied
+or used by the live checkout flow on this branch. Stripe receipts can also be
+enabled separately in the Stripe Dashboard.
 
 ### 5.3 Switch to live mode
 Only after every item above passes in test mode:
@@ -300,6 +320,36 @@ Only after every item above passes in test mode:
 4. Confirm all Hostinger SMTP variables are set in Vercel and `EMAIL_FROM` is verified
 5. Deploy with `images/logo-email.png` included and verify its public URL returns 200
 6. Redeploy and repeat a low-value live purchase and refund
+
+---
+
+## Step 6: Admin dashboard (integration branch — not deployed)
+
+The isolated dashboard lives under `admin/` and builds to `admin/dist`.
+`vercel.json` routes `/admin` and `/admin/*` to that bundle without touching
+storefront routes. Dashboard CSS is scoped to `#admin-root` / `#admin-body`.
+
+Local checks:
+
+```bash
+npm install
+npm run typecheck
+npm run build
+npm test
+```
+
+Before enabling the dashboard in production:
+
+1. Review `docs/admin-api.md` and the SQL files in `supabase/migrations/`.
+2. Configure Supabase Auth, Resend SMTP and the redirect URLs listed in
+   `docs/admin-api.md`. Keep public signups disabled.
+3. Set the `VITE_SUPABASE_*` and server-only `SUPABASE_*` variables in Vercel.
+4. Provision the first owner directly in Supabase; all other admins are invited.
+5. Obtain a restricted Stripe admin key with Products Write and Prices Write
+   scopes. Product CRUD routes currently return `501` and perform no writes.
+
+See `docs/stripe-catalogue-audit.md` before changing storefront product
+retrieval, and `docs/dependency-audit.md` for the Vite/esbuild advisory review.
 
 ---
 

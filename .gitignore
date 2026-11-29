@@ -4,6 +4,11 @@ node_modules/
 # Environment secrets (keep .env.example tracked)
 .env
 .env.local
+.env.*.local
+
+# Generated admin build output (built during Vercel deploy)
+admin/dist/
+.vercel/
 
 # Logs & OS files
 *.log
