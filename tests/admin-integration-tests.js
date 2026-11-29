@@ -330,6 +330,38 @@ async function main() {
     assert.strictEqual(out.status, 403);
   });
 
+  await test('admin session rejects a disabled administrator account', async () => {
+    const original = supabaseState.responders.admin_profiles.select;
+    supabaseState.responders.admin_profiles.select = async ({ mode }) => {
+      const row = { ...adminProfile, active: false };
+      return { data: mode === 'then' ? [row] : row, error: null };
+    };
+    try {
+      const out = await call(handlers.session, req('GET'));
+      assert.strictEqual(out.status, 403);
+    } finally {
+      supabaseState.responders.admin_profiles.select = original;
+    }
+  });
+
+  await test('admin mutations reject a disabled administrator account', async () => {
+    const original = supabaseState.responders.admin_profiles.select;
+    supabaseState.responders.admin_profiles.select = async ({ mode }) => {
+      const row = { ...adminProfile, active: false };
+      return { data: mode === 'then' ? [row] : row, error: null };
+    };
+    try {
+      const out = await call(handlers.inventory, req('POST', {
+        productId: 'prod_A1',
+        change: 1,
+        reason: 'Disabled account test',
+      }));
+      assert.strictEqual(out.status, 403);
+    } finally {
+      supabaseState.responders.admin_profiles.select = original;
+    }
+  });
+
   await test('admin session returns the server-verified profile', async () => {
     const out = await call(handlers.session, req('GET'));
     assert.strictEqual(out.status, 200);
@@ -365,6 +397,14 @@ async function main() {
     assert.strictEqual(stripeMock.writeCalls.length, 0);
   });
 
+  await test('admin mutations reject missing and non-admin sessions', async () => {
+    const body = { productId: 'prod_A1', change: 1, reason: 'Auth test' };
+    const anonymous = await call(handlers.inventory, req('POST', body, { token: null }));
+    assert.strictEqual(anonymous.status, 401);
+    const outsider = await call(handlers.inventory, req('POST', body, { token: 'outsider-token' }));
+    assert.strictEqual(outsider.status, 403);
+  });
+
   await test('admin mutation rejects a cross-origin request', async () => {
     const out = await call(handlers.inventory, req('POST', { productId: 'prod_A1', change: 1, reason: 'Test' }, {
       origin: 'https://evil.example.test',
@@ -379,6 +419,7 @@ async function main() {
   });
 
   await test('categories can be created without a client-provided id', async () => {
+    supabaseState.calls.length = 0;
     const out = await call(handlers.categories, req('POST', {
       id: '',
       name: 'Bodycare',
@@ -389,6 +430,9 @@ async function main() {
     assert.strictEqual(out.status, 201);
     assert.strictEqual(out.body.name, 'Bodycare');
     assert.strictEqual(out.body.displayOrder, 3);
+    const insert = supabaseState.calls.find((item) => item.table === 'categories' && item.operation === 'insert');
+    assert.ok(insert, 'category insert was recorded');
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(insert.payload, 'id'), false);
   });
 
   await test('orders expose verified orders with separate payment and fulfilment state', async () => {
@@ -419,6 +463,23 @@ async function main() {
     assert.strictEqual(supabaseState.rpcCalls[0].name, 'adjust_inventory');
     assert.strictEqual(supabaseState.rpcCalls[0].params.p_change, -2);
     assert.strictEqual(supabaseState.rpcCalls[0].params.p_reason, 'Damaged stock');
+  });
+
+  await test('inventory adjustments validate input before calling the SQL function', async () => {
+    const validBody = { productId: 'prod_A1', reason: 'Valid reason' };
+    const cases = [
+      { ...validBody, change: 0 },
+      { ...validBody, change: 1.5 },
+      { ...validBody, change: 1, reason: 'ab' },
+      { ...validBody, change: 1, productId: 'not-a-product-id' },
+      { ...validBody, change: 1, movementType: 'delete_everything' },
+    ];
+    supabaseState.rpcCalls.length = 0;
+    for (const body of cases) {
+      const out = await call(handlers.inventory, req('POST', body));
+      assert.strictEqual(out.status, 400, JSON.stringify(body));
+    }
+    assert.strictEqual(supabaseState.rpcCalls.length, 0, 'invalid adjustments never reach the database function');
   });
 
   await test('inventory movement history is read-only', async () => {
@@ -481,6 +542,21 @@ async function main() {
     assert.ok(out.body.publicUrl.startsWith('https://storage.example.test/'));
   });
 
+  await test('product image signatures require an administrator', async () => {
+    const body = {
+      productId: 'prod_A1',
+      fileName: 'My Product.png',
+      contentType: 'image/png',
+      contentLength: 1024,
+    };
+    supabaseState.signedUploads.length = 0;
+    const anonymous = await call(handlers.productImage, req('POST', body, { token: null }));
+    assert.strictEqual(anonymous.status, 401);
+    const outsider = await call(handlers.productImage, req('POST', body, { token: 'outsider-token' }));
+    assert.strictEqual(outsider.status, 403);
+    assert.strictEqual(supabaseState.signedUploads.length, 0);
+  });
+
   await test('vercel config routes /admin without changing storefront rewrites', () => {
     const config = JSON.parse(read('vercel.json'));
     const sources = config.rewrites.map((item) => item.source);
@@ -517,6 +593,23 @@ async function main() {
     assert.ok(/revoke all on public\.admin_inventory_movements from public, anon, authenticated;/.test(schema));
     assert.ok(/grant select on public\.admin_inventory_movements to service_role;/.test(schema));
     assert.ok(!schema.includes("errcode = 'PGRST116'"), 'invalid SQLSTATE removed');
+    assert.ok(schema.includes("errcode = 'P0002'"), 'valid no-data SQLSTATE is used');
+  });
+
+  await test('failed UI actions do not close forms or confirmation modals', () => {
+    const categories = read('admin/src/pages/Categories.tsx');
+    assert.ok(categories.includes('if (saved) setEditing(null);'));
+    assert.ok(categories.includes('if (removed) setDeleting(null);'));
+
+    const inventory = read('admin/src/pages/Inventory.tsx');
+    assert.ok(inventory.includes('if (adjusted) onClose();'));
+
+    const products = read('admin/src/pages/Products.tsx');
+    assert.ok(products.includes('if (archived) setArchiving(null);'));
+
+    const app = read('admin/src/App.tsx');
+    assert.ok(/await adminApi\.products\.(create|update)\(product\)[\s\S]*?setProductEditor\(null\)/.test(app));
+    assert.ok(app.includes('notify(error instanceof Error ? error.message'));
   });
 
   await test('dashboard CSS is scoped and keeps the approved palette', () => {
