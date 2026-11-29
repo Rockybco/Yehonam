@@ -72,7 +72,7 @@ export function Shell({
             <span className="avatar">{initials(displayName)}</span>
             <div className="brand-text">
               <strong>{displayName}</strong>
-              <small>{profile?.role === 'owner' ? 'Owner' : 'Administrator'}</small>
+              <small>Administrator</small>
             </div>
           </div>
           <button type="button" className="nav-item" onClick={onLogout}>

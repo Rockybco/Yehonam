@@ -146,6 +146,7 @@ Add these:
 | `SUPABASE_URL` | `https://PROJECT.supabase.co` | For `/api/admin/*` | Server-only Supabase URL. |
 | `SUPABASE_SERVICE_ROLE_KEY` | `REPLACE_WITH_SUPABASE_SERVICE_ROLE_KEY` | For `/api/admin/*` | Server-only service role key. Never prefix with `VITE_`. |
 | `SUPABASE_STORAGE_BUCKET` | `product-images` | No | Product image bucket. Defaults to `product-images`. |
+| `ADMIN_ALLOWED_EMAILS` | two confirmed addresses | Yes for `/admin` | Server-only allowlist of exactly two administrator email addresses. No placeholder or third address may be deployed. |
 
 See `docs/admin-api.md` before configuring Supabase Auth or enabling the
 dashboard. Product CRUD writes to Stripe are intentionally disabled (`501`) in
@@ -327,7 +328,11 @@ Only after every item above passes in test mode:
 
 The isolated dashboard lives under `admin/` and builds to `admin/dist`.
 `vercel.json` routes `/admin` and `/admin/*` to that bundle without touching
-storefront routes. Dashboard CSS is scoped to `#admin-root` / `#admin-body`.
+storefront routes. Dashboard CSS is scoped to `#admin-root` / `#admin-body` and
+uses the official Yehonam emerald-green and gold palette from `css/style.css`.
+Access is limited to exactly two administrator accounts configured by
+`ADMIN_ALLOWED_EMAILS`; there is no owner role, public registration or dashboard
+invitation flow.
 
 Local checks:
 
@@ -343,8 +348,11 @@ Before enabling the dashboard in production:
 1. Review `docs/admin-api.md` and the SQL files in `supabase/migrations/`.
 2. Configure Supabase Auth, Resend SMTP and the redirect URLs listed in
    `docs/admin-api.md`. Keep public signups disabled.
-3. Set the `VITE_SUPABASE_*` and server-only `SUPABASE_*` variables in Vercel.
-4. Provision the first owner directly in Supabase; all other admins are invited.
+3. Set the `VITE_SUPABASE_*`, server-only `SUPABASE_*` and `ADMIN_ALLOWED_EMAILS`
+   variables in Vercel. Use exactly the two confirmed administrator addresses.
+4. Provision only Georgina's and Rockyb's accounts directly in Supabase Auth
+   with matching active `admin_profiles` rows. Both have equal administrator
+   permissions. Do not add a signup or invite flow.
 5. Obtain a restricted Stripe admin key with Products Write and Prices Write
    scopes. Product CRUD routes currently return `501` and perform no writes.
 

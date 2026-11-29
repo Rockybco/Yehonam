@@ -2,10 +2,10 @@ import { PAGES, type Page } from '../components/Shell';
 
 export const ADMIN_BASE = '/admin';
 
-export type AuthRoute = 'login' | 'forgot-password' | 'reset-password' | 'accept-invite';
+export type AuthRoute = 'login' | 'forgot-password' | 'reset-password';
 export type AdminRoute = { kind: 'auth'; route: AuthRoute } | { kind: 'dashboard'; page: Page };
 
-const AUTH_ROUTES: AuthRoute[] = ['login', 'forgot-password', 'reset-password', 'accept-invite'];
+const AUTH_ROUTES: AuthRoute[] = ['login', 'forgot-password', 'reset-password'];
 
 function normalizePath(pathname: string): string {
   const trimmed = pathname.replace(/\/+$/, '');

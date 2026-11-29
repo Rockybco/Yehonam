@@ -6,6 +6,10 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const read = (relative) => fs.readFileSync(path.join(ROOT, relative), 'utf8');
 
+// Clearly non-production addresses used only by the test harness.
+const ALLOWED_ADMIN_EMAILS = ['georgina.placeholder@example.test', 'rockyb.placeholder@example.test'];
+const UNAUTHORISED_EMAIL = 'not-approved@example.test';
+
 const stripeMock = {
   writeCalls: [],
   products: {
@@ -71,9 +75,14 @@ const stripeMock = {
 
 const adminProfile = {
   user_id: 'user-admin',
-  username: 'owner',
-  role: 'owner',
+  username: 'administrator',
   active: true,
+};
+
+const unauthorisedProfile = {
+  ...adminProfile,
+  user_id: 'user-unauthorised',
+  username: 'not-approved',
 };
 
 const supabaseState = {
@@ -84,7 +93,9 @@ const supabaseState = {
   responders: {
     admin_profiles: {
       select: async ({ filters, mode }) => {
-        const row = filters.user_id === 'user-admin' ? adminProfile : null;
+        const row = filters.user_id === 'user-admin'
+          ? adminProfile
+          : filters.user_id === 'user-unauthorised' ? unauthorisedProfile : null;
         return { data: mode === 'then' ? (row ? [row] : []) : row, error: null };
       },
       update: async () => ({ data: adminProfile, error: null }),
@@ -222,10 +233,13 @@ const supabaseMock = {
   auth: {
     getUser: async (token) => {
       if (token === 'admin-token') {
-        return { data: { user: { id: 'user-admin', email: 'admin@example.test' } }, error: null };
+        return { data: { user: { id: 'user-admin', email: ALLOWED_ADMIN_EMAILS[0].toUpperCase() } }, error: null };
       }
       if (token === 'outsider-token') {
         return { data: { user: { id: 'user-outsider', email: 'outsider@example.test' } }, error: null };
+      }
+      if (token === 'unauthorised-email-token') {
+        return { data: { user: { id: 'user-unauthorised', email: UNAUTHORISED_EMAIL } }, error: null };
       }
       return { data: null, error: new Error('Invalid token') };
     },
@@ -264,6 +278,9 @@ process.env.SUPABASE_URL = 'https://project.supabase.test';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role-mock';
 process.env.SITE_URL = 'https://shop.example.test';
 process.env.STRIPE_SECRET_KEY = 'sk_test_mock_key';
+process.env.ADMIN_ALLOWED_EMAILS = ALLOWED_ADMIN_EMAILS.join(',');
+
+const adminApi = require(path.join(ROOT, 'lib/admin-api.js'));
 
 const handlers = {
   session: require(path.join(ROOT, 'api/admin/session.js')),
@@ -274,9 +291,25 @@ const handlers = {
   movements: require(path.join(ROOT, 'api/admin/inventory-movements.js')),
   settings: require(path.join(ROOT, 'api/admin/settings.js')),
   profile: require(path.join(ROOT, 'api/admin/profile.js')),
-  invites: require(path.join(ROOT, 'api/admin/invites.js')),
   productImage: require(path.join(ROOT, 'api/admin/product-image.js')),
 };
+
+const adminApiRequests = [
+  ['session', handlers.session, 'GET', undefined],
+  ['products', handlers.products, 'GET', undefined],
+  ['categories', handlers.categories, 'GET', undefined],
+  ['orders', handlers.orders, 'GET', undefined],
+  ['inventory', handlers.inventory, 'POST', { productId: 'prod_A1', change: 1, reason: 'Auth test' }],
+  ['inventory movements', handlers.movements, 'GET', undefined],
+  ['settings', handlers.settings, 'PATCH', { defaultLowStockThreshold: 8 }],
+  ['profile', handlers.profile, 'PATCH', { username: 'administrator' }],
+  ['product image', handlers.productImage, 'POST', {
+    productId: 'prod_A1',
+    fileName: 'My Product.png',
+    contentType: 'image/png',
+    contentLength: 1024,
+  }],
+];
 
 function makeRes() {
   return {
@@ -319,6 +352,83 @@ async function main() {
       process.exitCode = 1;
     }
   };
+
+  await test('ADMIN_ALLOWED_EMAILS requires exactly two distinct valid addresses', () => {
+    const original = process.env.ADMIN_ALLOWED_EMAILS;
+    const [first, second] = ALLOWED_ADMIN_EMAILS;
+    try {
+      const invalidConfigs = [
+        undefined,
+        '',
+        first,
+        `${first},${first.toUpperCase()}`,
+        `${first},${second},not-approved@example.test`,
+        `not-an-email,${second}`,
+      ];
+      for (const value of invalidConfigs) {
+        if (value === undefined) delete process.env.ADMIN_ALLOWED_EMAILS;
+        else process.env.ADMIN_ALLOWED_EMAILS = value;
+        assert.throws(
+          () => adminApi.getAllowedAdminEmails(),
+          (error) => error && error.status === 503,
+          `invalid config accepted: ${value}`,
+        );
+        assert.strictEqual(adminApi.isAllowedAdminEmail(first), false);
+      }
+
+      process.env.ADMIN_ALLOWED_EMAILS = ` ${second.toUpperCase()} ; ${first} `;
+      assert.deepStrictEqual([...adminApi.getAllowedAdminEmails()].sort(), [...ALLOWED_ADMIN_EMAILS].sort());
+      assert.strictEqual(adminApi.isAllowedAdminEmail(first.toUpperCase()), true);
+      assert.strictEqual(adminApi.isAllowedAdminEmail(second), true);
+      assert.strictEqual(adminApi.isAllowedAdminEmail(UNAUTHORISED_EMAIL), false);
+    } finally {
+      if (original === undefined) delete process.env.ADMIN_ALLOWED_EMAILS;
+      else process.env.ADMIN_ALLOWED_EMAILS = original;
+    }
+  });
+
+  await test('every admin API rejects unauthenticated requests', async () => {
+    for (const [name, handler, method, body] of adminApiRequests) {
+      const out = await call(handler, req(method, body, { token: null }));
+      assert.strictEqual(out.status, 401, `${name} accepted an unauthenticated request`);
+    }
+  });
+
+  await test('an unauthorised email cannot be provisioned or access admin APIs', async () => {
+    for (const [name, handler, method, body] of adminApiRequests) {
+      const out = await call(handler, req(method, body, { token: 'unauthorised-email-token' }));
+      assert.strictEqual(out.status, 403, `${name} accepted an unapproved email address`);
+    }
+    assert.strictEqual(supabaseState.invites.length, 0, 'no administrator was provisioned');
+  });
+
+  await test('there is no admin signup, invitation or provisioning route', () => {
+    for (const file of [
+      'api/admin/invites.js',
+      'api/admin/register.js',
+      'admin/src/pages/AcceptInvite.tsx',
+    ]) {
+      assert.strictEqual(fs.existsSync(path.join(ROOT, file)), false, `${file} must not exist`);
+    }
+
+    const clientSources = [
+      read('admin/src/App.tsx'),
+      read('admin/src/lib/router.ts'),
+      read('admin/src/lib/api.ts'),
+      read('admin/src/lib/auth.tsx'),
+    ].join('\n');
+    assert.ok(!/accept-invite|AcceptInvite|acceptInvite|invites|signUp/i.test(clientSources));
+
+    const serverSources = fs.readdirSync(path.join(ROOT, 'api/admin'))
+      .filter((name) => name.endsWith('.js'))
+      .map((name) => read(path.join('api/admin', name)))
+      .join('\n');
+    assert.ok(!/inviteUserByEmail|createUser|auth\.admin|signUp/i.test(serverSources));
+
+    const schema = read('supabase/migrations/0001_admin_schema.sql');
+    assert.ok(!/role\s+text|role\s+in\s*\(/i.test(schema), 'admin_profiles has no role column');
+    assert.strictEqual(supabaseState.invites.length, 0);
+  });
 
   await test('admin session rejects a missing token', async () => {
     const out = await call(handlers.session, req('GET', undefined, { token: null }));
@@ -368,9 +478,8 @@ async function main() {
     assert.strictEqual(out.body.authenticated, true);
     assert.deepStrictEqual(out.body.profile, {
       userId: 'user-admin',
-      username: 'owner',
-      email: 'admin@example.test',
-      role: 'owner',
+      username: 'administrator',
+      email: ALLOWED_ADMIN_EMAILS[0],
     });
   });
 
@@ -509,23 +618,8 @@ async function main() {
   await test('settings and profile updates are supported', async () => {
     const settings = await call(handlers.settings, req('PATCH', { defaultLowStockThreshold: 8 }));
     assert.strictEqual(settings.status, 200);
-    const profile = await call(handlers.profile, req('PATCH', { username: 'new-owner' }));
+    const profile = await call(handlers.profile, req('PATCH', { username: 'administrator-updated' }));
     assert.strictEqual(profile.status, 200);
-  });
-
-  await test('invites use Supabase Auth redirects and always create admin role', async () => {
-    supabaseState.invites.length = 0;
-    const out = await call(handlers.invites, req('POST', {
-      email: 'new.admin@example.test',
-      username: 'new-admin',
-    }));
-    assert.strictEqual(out.status, 201);
-    assert.strictEqual(supabaseState.invites.length, 1);
-    assert.strictEqual(
-      supabaseState.invites[0].options.redirectTo,
-      'https://shop.example.test/admin/accept-invite',
-    );
-    assert.strictEqual(out.body.role, 'admin');
   });
 
   await test('product image uploads use a scoped signed URL', async () => {
@@ -578,13 +672,14 @@ async function main() {
     assert.ok(gitignore.includes('admin/dist/'));
   });
 
-  await test('admin routing is path-based and includes recovery routes', () => {
+  await test('admin routing is path-based and includes only recovery routes', () => {
     const router = read('admin/src/lib/router.ts');
     assert.ok(router.includes('window.location.pathname'));
     assert.ok(!router.includes('window.location.hash'));
-    for (const route of ['login', 'forgot-password', 'reset-password', 'accept-invite']) {
+    for (const route of ['login', 'forgot-password', 'reset-password']) {
       assert.ok(router.includes(route), `route ${route} exists`);
     }
+    assert.ok(!router.includes('accept-invite'), 'no invitation route exists');
   });
 
   await test('inventory movement view does not bypass RLS', () => {
@@ -612,13 +707,34 @@ async function main() {
     assert.ok(app.includes('notify(error instanceof Error ? error.message'));
   });
 
-  await test('dashboard CSS is scoped and keeps the approved palette', () => {
+  await test('dashboard CSS is scoped and uses the official Yehonam palette', () => {
     const css = read('admin/src/styles.css');
-    for (const color of ['#171513', '#EEE9E0', '#E28E36', '#1E150D', '#F6F2E9', '#E5DCCB']) {
-      assert.ok(css.includes(color), `palette color ${color} is present`);
+    const storefront = read('css/style.css');
+    const officialColors = [
+      '#147A45',
+      '#E8B84B',
+      '#F7DC86',
+      '#12201A',
+      '#1A2C23',
+      '#22382C',
+      '#ECE9DE',
+      '#A9B1A7',
+    ];
+    for (const color of officialColors) {
+      assert.ok(storefront.includes(color), `storefront palette color ${color} is official`);
+      assert.ok(css.includes(color), `dashboard palette color ${color} is present`);
     }
+    assert.ok(css.includes('rgba(232, 184, 75, 0.18)'), 'official gold accent is present');
     assert.ok(!/:root\s*\{|^\s*body\s*\{|^\s*\*\s*\{/m.test(css), 'no global storefront selectors');
-    assert.ok(!/emerald|#d4af37|#10b981/i.test(css), 'no unapproved emerald/gold palette');
+
+    const rejectedPalette = [
+      '#171513', '#EEE9E0', '#E28E36', '#1E150D', '#F6F2E9', '#E5DCCB',
+      '#CC7A26', '#6F6457', '#B3432E', '#5E6B3A', '#8A4A12', '#E9E2D4',
+      '#F5E6C8', '#F3D9D2', '#F9E3CC', '#EADFCF', '#5B4630',
+    ];
+    for (const color of rejectedPalette) {
+      assert.ok(!css.toUpperCase().includes(color.toUpperCase()), `old palette color ${color} was removed`);
+    }
   });
 
   await test('production dashboard source has no mock data or secret references', () => {

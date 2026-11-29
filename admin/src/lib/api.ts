@@ -116,11 +116,6 @@ export const adminApi = {
       request<AdminProfile>('profile', { method: 'PATCH', body: jsonBody({ username }) }),
   },
 
-  invites: {
-    create: (input: { email: string; username: string }) =>
-      request<{ email: string }>('invites', { method: 'POST', body: jsonBody(input) }),
-  },
-
   async uploadProductImage(productId: string, file: File): Promise<string> {
     const signature = await request<ProductImageSignature>('product-image', {
       method: 'POST',

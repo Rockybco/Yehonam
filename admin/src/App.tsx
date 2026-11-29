@@ -5,7 +5,6 @@ import { ADMIN_BASE, authPath, dashboardPath, navigate, onRouteChange, readRoute
 import type { Category, FulfilmentStatus, InventoryMovement, Order, Product } from './data/types';
 import { PAGES, Shell, type Page } from './components/Shell';
 import { LoadingState, Modal, Toaster, type Toast, type Tone } from './components/ui';
-import { AcceptInvite } from './pages/AcceptInvite';
 import { ForgotPassword } from './pages/ForgotPassword';
 import { Login } from './pages/Login';
 import { ResetPassword } from './pages/ResetPassword';
@@ -151,7 +150,6 @@ export default function App() {
     switch (route.route) {
       case 'forgot-password': return <ForgotPassword />;
       case 'reset-password': return <ResetPassword />;
-      case 'accept-invite': return <AcceptInvite />;
       case 'login':
       default:
         return <Login onAuthenticated={() => navigate(ADMIN_BASE, { replace: true })} />;

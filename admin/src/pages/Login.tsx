@@ -53,7 +53,7 @@ export function Login({ onAuthenticated }: { onAuthenticated?: () => void }) {
 
         <button type="submit" className="btn primary block" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
         <button type="button" className="link-btn" onClick={() => navigate(authPath('forgot-password'))}>Forgot your password?</button>
-        <p className="muted small">Administrator accounts are invite-only. Contact the store owner if you need access.</p>
+        <p className="muted small">Access is limited to the two approved Yehonam administrator accounts.</p>
       </form>
     </AuthShell>
   );

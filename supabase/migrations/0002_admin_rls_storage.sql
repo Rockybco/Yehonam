@@ -18,7 +18,6 @@ as $$
     from public.admin_profiles p
     where p.user_id = auth.uid()
       and p.active = true
-      and p.role in ('owner', 'admin')
   );
 $$;
 

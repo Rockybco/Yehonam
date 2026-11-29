@@ -14,10 +14,12 @@ create table if not exists public.categories (
   updated_at timestamptz not null default now()
 );
 
+-- Exactly two profiles should be provisioned out of band for the approved
+-- administrator email addresses. There is no role hierarchy and no signup or
+-- invite path in the dashboard; the server allowlist is authoritative.
 create table if not exists public.admin_profiles (
   user_id uuid primary key references auth.users(id) on delete cascade,
   username text not null unique check (username ~ '^[A-Za-z0-9_-]{3,40}$'),
-  role text not null check (role in ('owner', 'admin')),
   active boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()

@@ -14,7 +14,6 @@ type AuthContextValue = {
   signOut: () => Promise<void>;
   requestPasswordReset: (email: string) => Promise<void>;
   resetPassword: (password: string) => Promise<void>;
-  acceptInvite: (username: string, password: string) => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -113,14 +112,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await refresh();
   }, [refresh]);
 
-  const acceptInvite = useCallback(async (username: string, password: string) => {
-    if (!supabase) throw new Error(NOT_CONFIGURED);
-    const passwordResult = await supabase.auth.updateUser({ password });
-    if (passwordResult.error) throw new Error(passwordResult.error.message);
-    await adminApi.profile.updateUsername(username);
-    await refresh();
-  }, [refresh]);
-
   const value = useMemo<AuthContextValue>(() => ({
     status,
     profile,
@@ -129,8 +120,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     signOut,
     requestPasswordReset,
     resetPassword,
-    acceptInvite,
-  }), [status, profile, configurationError, signIn, signOut, requestPasswordReset, resetPassword, acceptInvite]);
+  }), [status, profile, configurationError, signIn, signOut, requestPasswordReset, resetPassword]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

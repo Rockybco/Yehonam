@@ -74,7 +74,6 @@ export type AdminProfile = {
   userId: string;
   username: string;
   email: string;
-  role: 'owner' | 'admin';
 };
 
 export const FULFILMENT_STEPS: FulfilmentStatus[] = ['Processing', 'Shipped', 'Delivered'];

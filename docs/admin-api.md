@@ -13,10 +13,11 @@ customer/order data.
 - `/admin` and `/admin/*` fall back to `admin/dist/index.html`; hashed assets
   are served directly from `/admin/dist/assets/*`.
 - Routing is path-based (`/admin/products`, `/admin/login`,
-  `/admin/forgot-password`, `/admin/reset-password`,
-  `/admin/accept-invite`) so Supabase Auth recovery links work.
-- Dashboard CSS is scoped under `#admin-root` and `#admin-body`. Storefront
-  selectors are untouched.
+  `/admin/forgot-password`, `/admin/reset-password`) so Supabase Auth recovery
+  links work. There is no invitation route.
+- Dashboard CSS is scoped under `#admin-root` and `#admin-body`, and uses the
+  official Yehonam emerald-green and gold palette from `css/style.css`.
+  Storefront selectors are untouched.
 - Browser code receives only `VITE_SUPABASE_URL` and
   `VITE_SUPABASE_ANON_KEY`. The service role key is read only by serverless
   functions.
@@ -24,8 +25,11 @@ customer/order data.
 ## Routes
 
 All `/api/admin/*` routes verify the Supabase access token on the server, then
-check `admin_profiles` for an active `owner` or `admin` role. Mutating requests
-with an `Origin` header must match `SITE_URL` or `VERCEL_URL`.
+require the user's email to appear in the exact two-address
+`ADMIN_ALLOWED_EMAILS` allowlist and an active `admin_profiles` row. There is no
+role hierarchy, no public registration and no account creation or invitation
+route. Mutating requests with an `Origin` header must match `SITE_URL` or
+`VERCEL_URL`.
 
 | Route | Methods | Source of truth | Current state |
 |---|---|---|---|
@@ -38,9 +42,12 @@ with an `Origin` header must match `SITE_URL` or `VERCEL_URL`.
 | `/api/admin/inventory` | POST | Supabase `adjust_inventory()` | Ready; atomic adjustment plus movement history. |
 | `/api/admin/inventory-movements` | GET | Supabase `admin_inventory_movements` | Ready; previous quantity, change, new quantity, reason and timestamp. |
 | `/api/admin/settings` | GET/PATCH | Supabase `store_settings` | Ready. |
-| `/api/admin/profile` | PATCH | Supabase `admin_profiles` | Ready; username only. |
-| `/api/admin/invites` | POST | Supabase Auth admin invite | Ready but requires Supabase/Resend configuration. Invite-only; role is fixed to `admin`. |
+| `/api/admin/profile` | PATCH | Supabase `admin_profiles` | Ready; username only. Email/allowlist cannot be changed here. |
 | `/api/admin/product-image` | POST | Supabase Storage signed upload URL | Ready; browser uploads directly with a short-lived token. |
+
+There is deliberately no `/api/admin/invites` or `/api/admin/register` route.
+The two approved accounts must be created directly in Supabase Auth after their
+email addresses are confirmed.
 
 ## Stripe administration design
 
@@ -65,17 +72,18 @@ The current routes deliberately stop before step 1. `lib/admin-api.js`
 
 ## Supabase setup required before enabling
 
-1. Create the Supabase project (owner action).
+1. Create the Supabase project.
 2. Apply `supabase/migrations/0001_admin_schema.sql` and
    `0002_admin_rls_storage.sql` in a non-production project first.
 3. In Supabase Auth, enable email auth, disable public signups, configure Resend
    SMTP, and add redirect URLs:
-   - `https://yehonam.com/admin/accept-invite`
    - `https://yehonam.com/admin/reset-password`
    - The equivalent paths for any Vercel preview URLs that need admin access.
-4. Create the first owner profile directly in Supabase Auth plus
-   `admin_profiles`; all subsequent admins are invite-only.
-5. Set the Vercel variables listed in `.env.example`.
+4. Provision exactly the two approved accounts—Georgina and Rockyb, both with
+   equal administrator permissions—directly in Supabase Auth and create matching
+   active `admin_profiles` rows. Do not use a dashboard invite.
+5. Set the Vercel variables listed in `.env.example`, including the server-only
+   `ADMIN_ALLOWED_EMAILS` allowlist with exactly the two confirmed addresses.
 
 Password recovery uses Supabase `resetPasswordForEmail` with the redirect above.
 There is no custom reset token flow and no change to Hostinger order email.
@@ -96,10 +104,9 @@ integration checks. All tests are mocked; no credentials are needed.
 
 ## Decisions still needed
 
-- Confirm the Supabase project and who will be the initial owner.
+- Confirm Georgina's and Rockyb's email addresses, then populate
+  `ADMIN_ALLOWED_EMAILS` plus the matching Supabase profiles.
 - Confirm Resend SMTP details in Supabase (not in application env vars).
-- Confirm whether non-owner admins may invite other admins (currently yes, with
-  role fixed to `admin`).
 - Obtain a restricted Stripe admin key with Products Write and Prices Write
   scopes before enabling product CRUD. Do not use the storefront key.
 - Review and apply the SQL migrations in a controlled project.

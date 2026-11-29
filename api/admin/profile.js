@@ -1,6 +1,7 @@
 /**
  * /api/admin/profile — updates the signed-in administrator's own username.
- * Email and role are controlled by Supabase Auth and invitations only.
+ * Email is controlled by Supabase Auth and the server-side allowlist; it cannot
+ * be changed from the dashboard.
  */
 
 const {
@@ -25,7 +26,7 @@ async function handle(req, res, { admin, body }) {
     .from('admin_profiles')
     .update({ username, updated_at: new Date().toISOString() })
     .eq('user_id', admin.userId)
-    .select('user_id, username, role, active')
+    .select('user_id, username, active')
     .maybeSingle();
 
   if (error) throw databaseError(error);
@@ -35,7 +36,6 @@ async function handle(req, res, { admin, body }) {
     userId: data.user_id,
     username: data.username,
     email: admin.email,
-    role: data.role,
   });
 }
 
