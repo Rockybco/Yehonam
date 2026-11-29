@@ -12,7 +12,8 @@
     "build": "npm run build:admin",
     "build:admin": "vite build --config admin/vite.config.ts",
     "typecheck": "tsc -p admin/tsconfig.json --noEmit",
-    "test": "node tests/yehonam-api-tests.js && node tests/admin-integration-tests.js"
+    "test": "node tests/yehonam-api-tests.js && node tests/admin-integration-tests.js && node tests/admin-access-tests.js",
+    "bootstrap:owner": "node scripts/bootstrap-owner.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",

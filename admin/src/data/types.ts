@@ -70,10 +70,48 @@ export type StoreSettings = {
   defaultLowStockThreshold: number;
 };
 
+export type AdminRole = 'owner' | 'admin';
+
 export type AdminProfile = {
   userId: string;
   username: string;
   email: string;
+  role: AdminRole;
+  isOwner?: boolean;
+};
+
+export type Administrator = {
+  userId: string;
+  username: string;
+  email: string;
+  role: AdminRole;
+  active: boolean;
+  createdAt: string | null;
+  updatedAt: string | null;
+};
+
+export type AdminInvitationStatus = 'pending' | 'accepted' | 'revoked' | 'expired' | 'failed';
+
+export type AdminInvitation = {
+  id: string;
+  email: string;
+  status: AdminInvitationStatus;
+  expiresAt: string;
+  invitedByEmail: string;
+  acceptedAt: string | null;
+  revokedAt: string | null;
+  createdAt: string | null;
+};
+
+export type OwnershipTransfer = {
+  id: string;
+  fromUserId: string;
+  toUserId: string;
+  fromEmail: string;
+  toEmail: string;
+  previousOwnerActive: boolean;
+  note: string;
+  createdAt: string | null;
 };
 
 export const FULFILMENT_STEPS: FulfilmentStatus[] = ['Processing', 'Shipped', 'Delivered'];

@@ -1,9 +1,12 @@
 import type {
   AdminProfile,
+  Administrator,
+  AdminInvitation,
   Category,
   FulfilmentStatus,
   InventoryMovement,
   Order,
+  OwnershipTransfer,
   Product,
   StoreSettings,
 } from '../data/types';
@@ -114,6 +117,43 @@ export const adminApi = {
   profile: {
     updateUsername: (username: string) =>
       request<AdminProfile>('profile', { method: 'PATCH', body: jsonBody({ username }) }),
+  },
+
+  administrators: {
+    list: () => request<Administrator[]>('administrators'),
+    revoke: (userId: string) =>
+      request<{ userId: string; active: boolean }>('administrators', {
+        method: 'DELETE',
+        body: jsonBody({ userId }),
+      }),
+  },
+
+  invitations: {
+    list: () => request<AdminInvitation[]>('invitations'),
+    invite: (email: string, expiresInHours: number) =>
+      request<AdminInvitation>('invitations', {
+        method: 'POST',
+        body: jsonBody({ email, expiresInHours }),
+      }),
+    revoke: (id: string) =>
+      request<AdminInvitation>('invitations', {
+        method: 'PATCH',
+        body: jsonBody({ id }),
+      }),
+    accept: (token: string) =>
+      request<AdminSession>('invitations/accept', {
+        method: 'POST',
+        body: jsonBody({ token }),
+      }),
+  },
+
+  ownership: {
+    history: () => request<OwnershipTransfer[]>('ownership'),
+    transfer: (input: { userId: string; keepPreviousOwner: boolean }) =>
+      request<{ fromUserId: string; toUserId: string; previousOwnerActive: boolean }>('ownership', {
+        method: 'POST',
+        body: jsonBody({ ...input, confirmation: 'TRANSFER OWNERSHIP' }),
+      }),
   },
 
   async uploadProductImage(productId: string, file: File): Promise<string> {

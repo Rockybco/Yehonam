@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { AdminProfile } from '../data/types';
 import { adminApi, ApiError } from './api';
-import { authPath, navigate } from './router';
+import { ADMIN_BASE, authPath, navigate } from './router';
 import { adminRedirectUrl, supabase, supabaseConfigured } from './supabase';
 
 export type AuthStatus = 'loading' | 'signedOut' | 'signedIn';
@@ -24,6 +24,10 @@ const NOT_CONFIGURED =
 function messageFrom(error: unknown, fallback: string): string {
   if (error instanceof ApiError || error instanceof Error) return error.message || fallback;
   return fallback;
+}
+
+function isAcceptInviteRoute(): boolean {
+  return window.location.pathname.replace(/\/+$/, '') === `${ADMIN_BASE}/accept-invite`;
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -49,6 +53,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (!data.session) {
       setStatus('signedOut');
+      setProfile(null);
+      setConfigurationError(null);
+      return;
+    }
+
+    // An invited user has a valid Supabase session but no admin profile until
+    // the invitation is accepted. Keep the session alive for that route only.
+    if (isAcceptInviteRoute()) {
+      setStatus('signedIn');
       setProfile(null);
       setConfigurationError(null);
       return;

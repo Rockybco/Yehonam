@@ -38,7 +38,7 @@ export function ForgotPassword() {
     >
       {sent ? (
         <div className="auth-form">
-          <div className="notice notice-success"><CheckCircle2 size={16} /> Recovery email sent. Check your inbox.</div>
+          <div className="notice notice-success"><CheckCircle2 size={16} /> Recovery email sent. Open the link in this browser to choose a new password.</div>
           <button type="button" className="btn block" onClick={() => navigate(authPath('login'))}>Back to sign in</button>
         </div>
       ) : (

@@ -5,9 +5,11 @@ import { ADMIN_BASE, authPath, dashboardPath, navigate, onRouteChange, readRoute
 import type { Category, FulfilmentStatus, InventoryMovement, Order, Product } from './data/types';
 import { PAGES, Shell, type Page } from './components/Shell';
 import { LoadingState, Modal, Toaster, type Toast, type Tone } from './components/ui';
+import { AcceptInvitation } from './pages/AcceptInvitation';
 import { ForgotPassword } from './pages/ForgotPassword';
 import { Login } from './pages/Login';
 import { ResetPassword } from './pages/ResetPassword';
+import { Administrators } from './pages/Administrators';
 import { Overview } from './pages/Overview';
 import { ProductForm, Products } from './pages/Products';
 import { Orders } from './pages/Orders';
@@ -42,6 +44,23 @@ export default function App() {
       navigate(ADMIN_BASE, { replace: true });
     }
   }, [auth.status, route]);
+
+  useEffect(() => {
+    if (
+      auth.status === 'signedIn'
+      && route.kind === 'dashboard'
+      && route.page === 'administrators'
+      && auth.profile?.role !== 'owner'
+    ) {
+      navigate(ADMIN_BASE, { replace: true });
+    }
+    // The accept-invite route may hold a valid Auth session before the server
+    // has created the admin profile. Never let that transient state render the
+    // dashboard; the server remains the authorization boundary.
+    if (auth.status === 'signedIn' && route.kind === 'dashboard' && !auth.profile) {
+      navigate(authPath('login'), { replace: true });
+    }
+  }, [auth.status, auth.profile, route]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -148,6 +167,7 @@ export default function App() {
 
   if (route.kind === 'auth') {
     switch (route.route) {
+      case 'accept-invite': return <AcceptInvitation />;
       case 'forgot-password': return <ForgotPassword />;
       case 'reset-password': return <ResetPassword />;
       case 'login':
@@ -156,7 +176,7 @@ export default function App() {
     }
   }
 
-  if (auth.status !== 'signedIn') {
+  if (auth.status !== 'signedIn' || (route.kind === 'dashboard' && !auth.profile)) {
     return <Login onAuthenticated={() => navigate(ADMIN_BASE, { replace: true })} />;
   }
 
@@ -171,6 +191,10 @@ export default function App() {
         return <Orders orders={orders} products={products} busy={busy} onStatusChange={updateFulfilment} />;
       case 'inventory':
         return <Inventory products={products} categories={categories} movements={movements} busy={busy} onAdjust={adjustStock} />;
+      case 'administrators':
+        return auth.profile?.role === 'owner'
+          ? <Administrators onNotify={notify} />
+          : <Overview profile={auth.profile} products={products} orders={orders} loading={loading} error={loadError} onRetry={() => void loadData()} onNavigate={navigatePage} onAddProduct={() => setProductEditor('new')} />;
       case 'overview':
       default:
         return <Overview profile={auth.profile} products={products} orders={orders} loading={loading} error={loadError} onRetry={() => void loadData()} onNavigate={navigatePage} onAddProduct={() => setProductEditor('new')} />;

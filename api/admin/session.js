@@ -13,6 +13,8 @@ async function handle(req, res, { admin }) {
       userId: admin.userId,
       username: admin.username,
       email: admin.email,
+      role: admin.role,
+      isOwner: admin.isOwner,
     },
   });
 }

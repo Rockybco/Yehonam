@@ -1,7 +1,7 @@
 /**
  * /api/admin/profile — updates the signed-in administrator's own username.
- * Email is controlled by Supabase Auth and the server-side allowlist; it cannot
- * be changed from the dashboard.
+ * Email is controlled by Supabase Auth and roles are controlled by the owner
+ * through service-role routes; neither can be changed from this endpoint.
  */
 
 const {
