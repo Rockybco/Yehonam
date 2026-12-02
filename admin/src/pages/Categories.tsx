@@ -3,6 +3,13 @@ import { Pencil, Plus, Power, Trash2 } from 'lucide-react';
 import type { Category, Product } from '../data/types';
 import { Badge, EmptyState, Modal } from '../components/ui';
 
+const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+// Mirrors the database backfill: "Hair Care" becomes "haircare".
+function suggestSlug(name: string) {
+  return name.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
 type Props = {
   categories: Category[];
   products: Product[];
@@ -50,6 +57,7 @@ export function Categories({ categories, products, busy, onSave, onDelete }: Pro
                   <h2>{category.name}</h2>
                   <Badge tone={category.active ? 'success' : 'muted'}>{category.active ? 'Active' : 'Inactive'}</Badge>
                 </div>
+                <p className="muted">Storefront key: <code>{category.slug}</code></p>
                 <p>{category.description || 'No description provided.'}</p>
                 <div className="cat-foot">
                   <span className="muted">{total} {total === 1 ? 'product' : 'products'}</span>
@@ -104,9 +112,22 @@ function CategoryForm({ category, categories, onSave, onClose }: {
   onClose: () => void;
 }) {
   const [name, setName] = useState(category?.name ?? '');
+  const [slug, setSlug] = useState(category?.slug ?? '');
+  const [slugTouched, setSlugTouched] = useState(false);
   const [description, setDescription] = useState(category?.description ?? '');
   const [active, setActive] = useState(category?.active ?? true);
   const [error, setError] = useState('');
+
+  const changeName = (value: string) => {
+    setName(value);
+    // While creating, the storefront key follows the name until the owner types one.
+    if (!category && !slugTouched) setSlug(suggestSlug(value));
+  };
+
+  const changeSlug = (value: string) => {
+    setSlugTouched(true);
+    setSlug(value.toLowerCase().replace(/\s+/g, '-'));
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -119,9 +140,24 @@ function CategoryForm({ category, categories, onSave, onClose }: {
       setError('A category with this name already exists.');
       return;
     }
+
+    // On edit the slug is locked, so the stored value is sent unchanged.
+    const cleanSlug = category ? category.slug : slug.trim();
+    if (!category) {
+      if (!SLUG_RE.test(cleanSlug)) {
+        setError('Storefront key may contain only lowercase letters and numbers, with optional hyphens. Example: haircare.');
+        return;
+      }
+      if (categories.some((item) => item.slug === cleanSlug)) {
+        setError('Another category already uses this storefront key.');
+        return;
+      }
+    }
+
     await onSave({
       id: category?.id ?? '',
       name: clean,
+      slug: cleanSlug,
       description: description.trim(),
       active,
       displayOrder: category?.displayOrder ?? 999,
@@ -142,7 +178,21 @@ function CategoryForm({ category, categories, onSave, onClose }: {
       <form id="category-form" className="form-grid" onSubmit={submit} noValidate>
         <label className="field wide">
           <span>Name</span>
-          <input value={name} onChange={(event) => setName(event.target.value)} />
+          <input value={name} onChange={(event) => changeName(event.target.value)} />
+        </label>
+        <label className="field wide">
+          <span>Storefront key</span>
+          <input
+            value={slug}
+            onChange={(event) => changeSlug(event.target.value)}
+            disabled={category !== null}
+            aria-describedby="slug-hint"
+          />
+          <small id="slug-hint" className="muted">
+            {category
+              ? 'Locked after creation. The storefront uses this key in its links.'
+              : 'Must match the storefront exactly, for example haircare. Cannot be changed later.'}
+          </small>
         </label>
         <label className="field wide">
           <span>Description</span>

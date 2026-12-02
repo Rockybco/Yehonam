@@ -138,6 +138,7 @@ type Draft = {
   lowStockThreshold: string;
   status: 'Active' | 'Hidden';
   featured: boolean;
+  displayOrder: string;
   imageUrl: string;
 };
 type Errors = Partial<Record<keyof Draft | 'form', string>>;
@@ -167,6 +168,7 @@ export function ProductForm({ product, categories, onSave, onClose }: {
     lowStockThreshold: product ? String(product.lowStockThreshold) : '5',
     status: product?.status === 'Hidden' ? 'Hidden' : 'Active',
     featured: product?.featured ?? false,
+    displayOrder: String(product?.displayOrder ?? 999),
     imageUrl: product?.imageUrl ?? '',
   });
   const [errors, setErrors] = useState<Errors>({});
@@ -200,6 +202,7 @@ export function ProductForm({ product, categories, onSave, onClose }: {
     if (!Number.isFinite(priceCents) || priceCents <= 0) found.price = 'Enter a price above zero.';
     if (!/^\d+$/.test(draft.stock)) found.stock = 'Enter a whole number, 0 or more.';
     if (!/^\d+$/.test(draft.lowStockThreshold)) found.lowStockThreshold = 'Enter a whole number, 0 or more.';
+    if (!/^\d+$/.test(draft.displayOrder)) found.displayOrder = 'Enter a whole number, 0 or more.';
     setErrors(found);
     if (Object.keys(found).length > 0) return;
 
@@ -217,6 +220,7 @@ export function ProductForm({ product, categories, onSave, onClose }: {
         lowStockThreshold: Number(draft.lowStockThreshold),
         status: draft.status,
         featured: draft.featured,
+        displayOrder: Number(draft.displayOrder),
         updatedAt: new Date().toISOString(),
       });
     } catch (error) {
@@ -264,6 +268,9 @@ export function ProductForm({ product, categories, onSave, onClose }: {
         </Field>
         <Field label="Low-stock threshold" error={errors.lowStockThreshold}>
           <input type="number" min="0" step="1" value={draft.lowStockThreshold} onChange={(event) => set('lowStockThreshold', event.target.value)} />
+        </Field>
+        <Field label="Display order" error={errors.displayOrder}>
+          <input type="number" min="0" step="1" value={draft.displayOrder} onChange={(event) => set('displayOrder', event.target.value)} />
         </Field>
         <Field label="Product image URL" wide>
           <input value={draft.imageUrl} onChange={(event) => set('imageUrl', event.target.value)} placeholder="https://…" />

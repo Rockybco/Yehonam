@@ -66,23 +66,32 @@ export default function App() {
     setLoading(true);
     setLoadError(null);
     try {
-      const [nextProducts, nextCategories, nextOrders, nextMovements] = await Promise.all([
+      const [productsResult, categoriesResult, ordersResult, movementsResult] = await Promise.allSettled([
         adminApi.products.list(),
         adminApi.categories.list(),
         adminApi.orders.list(),
         adminApi.inventory.movements(),
       ]);
-      setProducts(nextProducts);
-      setCategories(nextCategories);
-      setOrders(nextOrders);
-      setMovements(nextMovements);
+
+      // Dashboard sections load independently. A failure in one endpoint must
+      // not erase data that another endpoint returned successfully.
+      if (productsResult.status === 'fulfilled') setProducts(productsResult.value);
+      else setProducts([]);
+      if (categoriesResult.status === 'fulfilled') setCategories(categoriesResult.value);
+      else setCategories([]);
+      if (ordersResult.status === 'fulfilled') setOrders(ordersResult.value);
+      else setOrders([]);
+      if (movementsResult.status === 'fulfilled') setMovements(movementsResult.value);
+      else setMovements([]);
+
+      const failure = [productsResult, categoriesResult, ordersResult, movementsResult]
+        .find((result): result is PromiseRejectedResult => result.status === 'rejected');
+      if (failure) {
+        setLoadError(failure.reason instanceof Error ? failure.reason.message : 'Unable to load dashboard data.');
+      }
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unable to load dashboard data.';
-      setLoadError(message);
-      setProducts([]);
-      setCategories([]);
-      setOrders([]);
-      setMovements([]);
+      // Keep any data already applied if the loader itself fails unexpectedly.
+      setLoadError(error instanceof Error ? error.message : 'Unable to load dashboard data.');
     } finally {
       setLoading(false);
     }
@@ -129,7 +138,7 @@ export default function App() {
       const saved = isNew ? await adminApi.products.create(product) : await adminApi.products.update(product);
       setProducts((current) => isNew ? [saved, ...current] : current.map((item) => (item.id === saved.id ? saved : item)));
       setProductEditor(null);
-    }, isNew ? 'Product creation request received.' : 'Product updated.');
+    }, isNew ? 'Product created.' : 'Product updated.');
   };
 
   const archiveProduct = async (product: Product) => runAction(async () => {

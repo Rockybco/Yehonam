@@ -28,7 +28,6 @@ export function Administrators({ onNotify }: AdministratorsProps) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState('');
-  const [expiryHours, setExpiryHours] = useState('72');
   const [transferUserId, setTransferUserId] = useState('');
   const [keepPreviousOwner, setKeepPreviousOwner] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
@@ -76,9 +75,9 @@ export function Administrators({ onNotify }: AdministratorsProps) {
     }
 
     const done = await run(async () => {
-      await adminApi.invitations.invite(address, Number(expiryHours));
+      await adminApi.invitations.invite(address);
       setEmail('');
-    }, 'Secure invitation sent through Supabase Auth.');
+    }, 'Secure invitation sent through Supabase Auth. It expires in 15 minutes.');
 
     if (done) await load();
   };
@@ -201,14 +200,10 @@ export function Administrators({ onNotify }: AdministratorsProps) {
               autoComplete="off"
             />
           </label>
-          <label className="field">
-            <span>Invitation expires after</span>
-            <select value={expiryHours} onChange={(event) => setExpiryHours(event.target.value)}>
-              <option value="24">24 hours</option>
-              <option value="72">72 hours</option>
-              <option value="168">7 days</option>
-            </select>
-          </label>
+          <div className="field">
+            <span>Invitation expiry</span>
+            <p className="muted">15 minutes after issue. Expired links cannot be accepted; send a new invitation if needed.</p>
+          </div>
         </div>
         <div className="toolbar end gap-top">
           <button type="button" className="btn primary" disabled={busy} onClick={() => void sendInvitation()}>
@@ -216,7 +211,8 @@ export function Administrators({ onNotify }: AdministratorsProps) {
           </button>
         </div>
         <p className="small muted gap-top">
-          Supabase Auth emails a secure, expiring link directly to the address. No public signup is enabled.
+          Supabase Auth emails a secure link directly to the address. Each invitation expires 15 minutes after it is issued.
+          If it expires before acceptance, send a new invitation. No public signup is enabled.
         </p>
       </section>
 

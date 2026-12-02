@@ -130,10 +130,10 @@ export const adminApi = {
 
   invitations: {
     list: () => request<AdminInvitation[]>('invitations'),
-    invite: (email: string, expiresInHours: number) =>
+    invite: (email: string) =>
       request<AdminInvitation>('invitations', {
         method: 'POST',
-        body: jsonBody({ email, expiresInHours }),
+        body: jsonBody({ email }),
       }),
     revoke: (id: string) =>
       request<AdminInvitation>('invitations', {

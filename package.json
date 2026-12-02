@@ -7,13 +7,14 @@
     "node": ">=20.19.0"
   },
   "scripts": {
-    "dev": "npx vercel dev",
+    "dev": "node scripts/dev-admin.mjs",
     "dev:admin": "vite --config admin/vite.config.ts",
     "build": "npm run build:admin",
     "build:admin": "vite build --config admin/vite.config.ts",
     "typecheck": "tsc -p admin/tsconfig.json --noEmit",
-    "test": "node tests/yehonam-api-tests.js && node tests/admin-integration-tests.js && node tests/admin-access-tests.js",
-    "bootstrap:owner": "node scripts/bootstrap-owner.js"
+    "test": "node tests/yehonam-api-tests.js && node tests/admin-integration-tests.js && node tests/admin-access-tests.js && node tests/admin-catchall-tests.js",
+    "bootstrap:owner": "node scripts/bootstrap-owner.js",
+    "dev:api": "npx vercel dev --listen 3000"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",

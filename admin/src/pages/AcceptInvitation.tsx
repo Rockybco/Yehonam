@@ -77,7 +77,9 @@ export function AcceptInvitation() {
           )}
           {state === 'error' && (
             <p className="small muted">
-              Invitations are issued only by the platform owner. Expired, revoked and reused links cannot be accepted.
+              Invitations are issued only by the platform owner. They expire 15 minutes after they are issued. Expired,
+              revoked and reused links cannot be accepted. If your link expired, ask the administrator to send a new
+              invitation.
             </p>
           )}
         </div>

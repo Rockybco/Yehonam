@@ -274,11 +274,11 @@ process.env.SITE_URL = SITE_ORIGIN;
 
 const adminApi = require(path.join(ROOT, 'lib/admin-api.js'));
 const handlers = {
-  session: require(path.join(ROOT, 'api/admin/session.js')),
-  administrators: require(path.join(ROOT, 'api/admin/administrators.js')),
-  invitations: require(path.join(ROOT, 'api/admin/invitations.js')),
-  accept: require(path.join(ROOT, 'api/admin/invitations/accept.js')),
-  ownership: require(path.join(ROOT, 'api/admin/ownership.js')),
+  session: require(path.join(ROOT, 'lib/admin/handlers/session.js')),
+  administrators: require(path.join(ROOT, 'lib/admin/handlers/administrators.js')),
+  invitations: require(path.join(ROOT, 'lib/admin/handlers/invitations.js')),
+  accept: require(path.join(ROOT, 'lib/admin/handlers/invitations/accept.js')),
+  ownership: require(path.join(ROOT, 'lib/admin/handlers/ownership.js')),
 };
 
 function makeRes() {
@@ -315,14 +315,13 @@ function hash(token) {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
-function seedInvitation(email, overrides = {}) {
-  const token = 's'.repeat(43);
+function seedInvitation(email, overrides = {}, token = 's'.repeat(43)) {
   const row = {
     id: crypto.randomUUID(),
     email,
     token_hash: hash(token),
     status: 'pending',
-    expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+    expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
     invited_by: OWNER_ID,
     accepted_at: null,
     revoked_at: null,
@@ -341,8 +340,8 @@ function lastRedirect() {
   return link.options.redirectTo || (link.options && link.options.emailRedirectTo);
 }
 
-async function inviteAsOwner(email, expiresInHours = 72) {
-  const out = await call(handlers.invitations, req('POST', { email, expiresInHours }, { origin: SITE_ORIGIN }));
+async function inviteAsOwner(email) {
+  const out = await call(handlers.invitations, req('POST', { email }, { origin: SITE_ORIGIN }));
   assert.strictEqual(out.status, 201, JSON.stringify(out.body));
   const normalizedEmail = email.trim().toLowerCase();
   const row = state.invitations.find((item) => item.email === normalizedEmail);
@@ -451,7 +450,7 @@ async function main() {
     assert.ok(/signed upload url/i.test(hardening), 'migration documents the signed-upload flow');
 
     // Server-authorized signed-upload flow remains intact (service-role client).
-    const uploadRoute = read('api/admin/product-image.js');
+    const uploadRoute = read('lib/admin/handlers/product-image.js');
     assert.ok(uploadRoute.includes('createSignedUploadUrl'));
     assert.ok(uploadRoute.includes('getAdminClient'));
     assert.ok(uploadRoute.includes('PRODUCT_ID_RE'));
@@ -558,7 +557,7 @@ async function main() {
   });
 
   await test('invitation acceptance accepts a profile-less session and still matches the email', async () => {
-    const accept = read('api/admin/invitations/accept.js');
+    const accept = read('lib/admin/handlers/invitations/accept.js');
     assert.ok(accept.includes("authMode: 'authenticated'"), 'acceptance needs a session, not an existing profile');
     assert.ok(!accept.includes("authMode: 'owner'"), 'acceptance is not an owner route');
     assert.strictEqual(state.profiles.some((row) => row.user_id === INVITEE_ID), false, 'no profile exists yet');
@@ -655,12 +654,13 @@ async function main() {
     const badEmail = await call(handlers.invitations, req('POST', { email: 'not-an-email' }, { origin: SITE_ORIGIN }));
     assert.strictEqual(badEmail.status, 400);
 
-    for (const expiresInHours of [0, 169, 'many']) {
+    for (const expiresInHours of [0.25, 0.5, 1, 24, 168, 30 / 60, 'many']) {
       const badExpiry = await call(
         handlers.invitations,
         req('POST', { email: NEW_EMAIL, expiresInHours }, { origin: SITE_ORIGIN }),
       );
-      assert.strictEqual(badExpiry.status, 400, `${expiresInHours} hours should be rejected`);
+      assert.strictEqual(badExpiry.status, 400, `${expiresInHours} should be rejected`);
+      assert.match(badExpiry.body.error, /15 minutes/i);
     }
 
     await inviteAsOwner(NEW_EMAIL);
@@ -671,6 +671,31 @@ async function main() {
     state.authUsers.set(ADMIN_ID, { id: ADMIN_ID, email: ADMIN_EMAIL, email_confirmed_at: NOW.toISOString() });
     const activeAdmin = await call(handlers.invitations, req('POST', { email: ADMIN_EMAIL }, { origin: SITE_ORIGIN }));
     assert.strictEqual(activeAdmin.status, 409);
+  });
+
+  await test('new invitations expire exactly 15 minutes after creation and reject expiry overrides', async () => {
+    const realNow = Date.now;
+    const fixed = Date.parse('2026-01-01T12:00:00.000Z');
+    Date.now = () => fixed;
+    try {
+      const { row } = await inviteAsOwner(NEW_EMAIL);
+      assert.strictEqual(row.expires_at, new Date(fixed + 15 * 60 * 1000).toISOString());
+      assert.strictEqual(new Date(row.expires_at).getTime() - fixed, 15 * 60 * 1000);
+
+      for (const body of [
+        { email: REINVITE_EMAIL, expiresInHours: 1 },
+        { email: REINVITE_EMAIL, expiresInHours: 24 },
+        { email: REINVITE_EMAIL, expiresInHours: 168 },
+        { email: REINVITE_EMAIL, expiresAt: new Date(fixed + 60 * 60 * 1000).toISOString() },
+        { email: REINVITE_EMAIL, ttl: 60 },
+      ]) {
+        const out = await call(handlers.invitations, req('POST', body, { origin: SITE_ORIGIN }));
+        assert.strictEqual(out.status, 400, JSON.stringify(body));
+        assert.match(out.body.error, /15 minutes/i);
+      }
+    } finally {
+      Date.now = realNow;
+    }
   });
 
   await test('invitation status reflects expiry and only pending invitations can be revoked', async () => {
@@ -731,6 +756,30 @@ async function main() {
 
     const reused = await call(handlers.accept, req('POST', { token }, { token: 'invitee-token', origin: SITE_ORIGIN }));
     assert.strictEqual(reused.status, 409);
+  });
+
+  await test('invitation boundary, revoked and reused acceptance are enforced', async () => {
+    const realNow = Date.now;
+    const fixed = Date.parse('2026-01-01T12:00:00.000Z');
+    Date.now = () => fixed;
+    try {
+      const boundary = seedInvitation(INVITEE_EMAIL, {
+        expires_at: new Date(fixed).toISOString(),
+        created_at: new Date(fixed - 15 * 60 * 1000).toISOString(),
+      });
+      const boundaryAccept = await call(handlers.accept, req('POST', { token: boundary.token }, { token: 'invitee-token', origin: SITE_ORIGIN }));
+      assert.strictEqual(boundaryAccept.status, 409);
+      assert.match(boundaryAccept.body.error, /expired/i);
+
+      const revoked = seedInvitation(REINVITE_EMAIL, {
+        status: 'revoked',
+        revoked_at: new Date(fixed - 60 * 1000).toISOString(),
+      }, 'r'.repeat(43));
+      const revokedAccept = await call(handlers.accept, req('POST', { token: revoked.token }, { token: 'reinvite-token', origin: SITE_ORIGIN }));
+      assert.strictEqual(revokedAccept.status, 409);
+    } finally {
+      Date.now = realNow;
+    }
   });
 
   await test('an active admin cannot accept a duplicate invitation', async () => {

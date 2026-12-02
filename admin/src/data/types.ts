@@ -6,6 +6,7 @@ export type FulfilmentStatus = 'Processing' | 'Shipped' | 'Delivered' | 'Cancell
 export type Category = {
   id: string;
   name: string;
+  slug: string;
   description: string;
   active: boolean;
   displayOrder?: number;
@@ -25,6 +26,8 @@ export type Product = {
   lowStockThreshold: number;
   status: ProductStatus;
   featured: boolean;
+  /** Catalogue sort position; lower values appear first. */
+  displayOrder: number;
   updatedAt: string;
 };
 
