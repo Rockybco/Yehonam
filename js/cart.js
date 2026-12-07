@@ -187,7 +187,8 @@ const Cart = (() => {
     toast.querySelector('.toast-msg').textContent = message;
     toast.classList.add('show');
     clearTimeout(toast._timer);
-    toast._timer = setTimeout(() => toast.classList.remove('show'), 3200);
+    // Longer messages (for example stock shortages) stay on screen longer.
+    toast._timer = setTimeout(() => toast.classList.remove('show'), Math.min(9000, Math.max(3200, message.length * 70)));
   }
 
   // Render cart page

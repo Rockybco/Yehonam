@@ -13,6 +13,8 @@
     "build:admin": "vite build --config admin/vite.config.ts",
     "typecheck": "tsc -p admin/tsconfig.json --noEmit",
     "test": "node tests/yehonam-api-tests.js && node tests/admin-integration-tests.js && node tests/admin-access-tests.js && node tests/admin-catchall-tests.js",
+    "test:db": "bash tests/db/run.sh",
+    "check:syntax": "node scripts/check-syntax.js",
     "bootstrap:owner": "node scripts/bootstrap-owner.js",
     "dev:api": "npx vercel dev --listen 3000"
   },

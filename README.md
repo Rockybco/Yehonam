@@ -145,12 +145,19 @@ Add these:
 | `VITE_SUPABASE_ANON_KEY` | `REPLACE_WITH_SUPABASE_ANON_KEY` | For `/admin` | Public anon key. Server routes still authorize every admin request. |
 | `SUPABASE_URL` | `https://PROJECT.supabase.co` | For `/api/admin/*` and `/api/webhook` | Server-only Supabase URL. |
 | `SUPABASE_SERVICE_ROLE_KEY` | `REPLACE_WITH_SUPABASE_SERVICE_ROLE_KEY` | For `/api/admin/*` and `/api/webhook` | Server-only service role key used for admin reads and verified order writes. Never prefix with `VITE_`. |
+| `STRIPE_ADMIN_SECRET_KEY` | `rk_test_REPLACE_WITH_ADMIN_KEY` | For `/admin` product management | Restricted key with Products Write and Prices Write. Admin product create, edit and archive answer 503 without it. Test-mode in Preview, live-mode in Production. |
+| `CATALOGUE_DIAGNOSTICS` | `true` | No (debug only) | Logs raw catalogue data on every uncached request. Leave unset. |
 | `SUPABASE_STORAGE_BUCKET` | `product-images` | No | Product image bucket. Defaults to `product-images`. |
 | `INITIAL_OWNER_EMAIL` | `REPLACE_WITH_DEVELOPER_EMAIL` | One-time bootstrap only | Server-only email used by `npm run bootstrap:owner`. Unset it after provisioning; never add it as a `VITE_` variable. |
 
 See `docs/admin-api.md` before configuring Supabase Auth or enabling the
-dashboard. Product CRUD writes to Stripe are intentionally disabled (`501`) in
-this integration branch.
+dashboard. A live Stripe key (`sk_live_` / `rk_live_`) is refused outside the
+Vercel Production environment, so Preview and local runs can never charge real
+cards. `SITE_URL` is ignored in Preview (each Preview uses its own URL).
+
+Apply the SQL files in `supabase/migrations/` (`0001` to `0012`) to a Supabase
+project BEFORE deploying this code to it. Full instructions:
+`docs/audit/06-DEPLOYMENT-AND-TESTING-GUIDE.md`.
 
 Copy `.env.example` to `.env` only for local development. Keep real secrets in
 Vercel environment variables and never commit `.env`, API keys, webhook secrets
@@ -339,7 +346,7 @@ Only after every item above passes in test mode:
 
 ---
 
-## Step 6: Admin dashboard (integration branch — not deployed)
+## Step 6: Admin dashboard
 
 The isolated dashboard lives under `admin/` and builds to `admin/dist`.
 `vercel.json` routes `/admin` and `/admin/*` to that bundle without touching
@@ -372,7 +379,11 @@ Before enabling the dashboard in production:
    are invited from the owner-only dashboard; do not provision client accounts
    during development.
 5. Obtain a restricted Stripe admin key with Products Write and Prices Write
-   scopes. Product CRUD routes currently return `501` and perform no writes.
+   scopes and set it as `STRIPE_ADMIN_SECRET_KEY`. Product create, edit and
+   archive call Stripe and Supabase with this key.
+6. Stock: paid orders deduct stock automatically (migration `0011`), checkout
+   refuses sold-out items, and a full refund marks the order Refunded
+   (migration `0012`). Refunds do not restock; use a manual adjustment.
 
 See `docs/stripe-catalogue-audit.md` before changing storefront product
 retrieval, and `docs/dependency-audit.md` for the Vite/esbuild advisory review.

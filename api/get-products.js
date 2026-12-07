@@ -15,14 +15,21 @@ const MAX_PAGES = 10;
 const ALLOWED_CURRENCY = 'usd';
 const PRODUCT_ID_RE = /^prod_[A-Za-z0-9]+$/;
 
-const CATALOGUE_DIAGNOSTICS_ENABLED = true;
+// Off by default. Set CATALOGUE_DIAGNOSTICS=true in Vercel only while debugging;
+// it logs raw product and price data on every uncached request.
+const CATALOGUE_DIAGNOSTICS_ENABLED = String(process.env.CATALOGUE_DIAGNOSTICS || '').toLowerCase() === 'true';
 const DIAG_MAX_DETAILS = 200;
+
+const { isStripeKeyAllowed } = require('../lib/stripe-env');
+const { availabilityFor, loadAvailability } = require('../lib/inventory');
 
 let stripeClient = null;
 
 function getStripe() {
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key) return null;
+  // Refuses a live key in Preview/local so a mistaken variable cannot charge real cards.
+  if (!isStripeKeyAllowed(key)) return null;
   if (!stripeClient) {
     try {
       stripeClient = require('stripe')(key);
@@ -78,6 +85,13 @@ function sanitizeMetadata(metadata) {
     }
   }
   return clean;
+}
+
+// Only an explicit true value hides a product. Missing, false or malformed
+// metadata must leave the product visible.
+function isHiddenProduct(product) {
+  const hidden = product && product.metadata && product.metadata.hidden;
+  return hidden === true || (typeof hidden === 'string' && hidden.trim().toLowerCase() === 'true');
 }
 
 function usablePrice(price) {
@@ -343,12 +357,19 @@ module.exports = async (req, res) => {
       typeof product.id === 'string' &&
       PRODUCT_ID_RE.test(product.id)
     );
-    const activeProductIds = new Set(activeProducts.map((product) => product.id));
+    const visibleProducts = activeProducts.filter((product) => !isHiddenProduct(product));
+    const activeProductIds = new Set(visibleProducts.map((product) => product.id));
 
     diagLog('stage-products-active', {
       countBefore: rawProducts.length,
       countAfter: activeProducts.length,
       removed: rawProducts.length - activeProducts.length,
+    });
+
+    diagLog('stage-products-visible', {
+      countBefore: activeProducts.length,
+      countAfter: visibleProducts.length,
+      hiddenRemoved: activeProducts.length - visibleProducts.length,
     });
 
     // Group usable prices by their product ID.
@@ -398,7 +419,7 @@ module.exports = async (req, res) => {
     let diagProductsWithUsablePrices = 0;
     let diagProductsSkippedNoPrices = 0;
 
-    for (const product of activeProducts) {
+    for (const product of visibleProducts) {
       const prices = (pricesByProduct.get(product.id) || [])
         .slice()
         .sort((a, b) => a.unit_amount - b.unit_amount);
@@ -440,7 +461,7 @@ module.exports = async (req, res) => {
     }
 
     diagLog('stage-products-usable-prices', {
-      countBefore: activeProducts.length,
+      countBefore: visibleProducts.length,
       countAfter: diagProductsWithUsablePrices,
       removed: diagProductsSkippedNoPrices,
     });
@@ -494,6 +515,11 @@ module.exports = async (req, res) => {
 
     const countBeforeLimit = products.length;
     products = products.slice(0, limit);
+
+    // Add stock status (never exact counts). If stock cannot be read the
+    // catalogue still loads; checkout re-checks stock and is authoritative.
+    const stockMap = await loadAvailability(products.map((product) => product.id));
+    products = products.map((product) => ({ ...product, ...availabilityFor(product.id, stockMap) }));
 
     diagLog('stage-limit', {
       limit,

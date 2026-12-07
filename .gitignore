@@ -18,3 +18,6 @@ Thumbs.db
 
 .vercel
 .env*
+# Keep the safe template tracked, never real env files or backups
+!.env.example
+*.bak

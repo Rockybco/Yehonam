@@ -17,11 +17,16 @@
 
 const SESSION_ID_RE = /^cs_(test|live)_[A-Za-z0-9_]+$/;
 
+const { isStripeKeyAllowed } = require('../lib/stripe-env');
+const { withAllLineItems } = require('../lib/stripe-session');
+
 let stripeClient = null;
 
 function getStripe() {
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key) return null;
+  // Refuses a live key in Preview/local so a mistaken variable cannot charge real cards.
+  if (!isStripeKeyAllowed(key)) return null;
   if (!stripeClient) {
     try {
       stripeClient = require('stripe')(key);
@@ -100,9 +105,11 @@ module.exports = async (req, res) => {
   }
 
   try {
-    const session = await stripe.checkout.sessions.retrieve(sessionId, {
+    const retrieved = await stripe.checkout.sessions.retrieve(sessionId, {
       expand: ['line_items', 'payment_intent'],
     });
+    // Show every line on the confirmation page, not just the first 10.
+    const session = retrieved ? await withAllLineItems(stripe, retrieved) : retrieved;
 
     const paymentIntent = session.payment_intent && typeof session.payment_intent === 'object'
       ? session.payment_intent

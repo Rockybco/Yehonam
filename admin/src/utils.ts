@@ -32,8 +32,12 @@ export function formatDateTime(value: string | null | undefined): string {
   });
 }
 
+// Prefer the amount Stripe actually charged (it includes promotion codes).
+// Fall back to line prices only for rows that have no recorded total.
 export const orderTotal = (order: Order) =>
-  order.lines.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
+  typeof order.amountTotal === 'number'
+    ? order.amountTotal
+    : order.lines.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
 
 export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean).slice(0, 2);

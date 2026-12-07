@@ -37,6 +37,8 @@ export type OrderLine = {
   quantity: number;
   /** Unit price in cents, captured from the verified Stripe Checkout Session. */
   unitPrice: number;
+  /** Units sold beyond available stock for this line (0 when stock covered the sale). */
+  inventoryShortfall?: number;
 };
 
 export type Order = {
@@ -51,6 +53,11 @@ export type Order = {
   fulfilment: FulfilmentStatus;
   paymentIntentId: string | null;
   currency: string;
+  /** Amount actually charged in cents, after discounts. Null on older rows. */
+  amountTotal?: number | null;
+  amountDiscount?: number;
+  /** Total units sold beyond available stock across the order's lines. */
+  inventoryShortfall?: number;
 };
 
 export type MovementType = 'manual_adjustment' | 'payment_deduction' | 'refund_restock' | 'correction';

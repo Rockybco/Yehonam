@@ -6,13 +6,17 @@
  * - Every Price ID is looked up again on the server before checkout.
  * - Prices must be active, one-time, USD, and belong to an active product.
  * - Amounts always come from Stripe, never from the browser.
- * - Success/cancel URLs are built server-side from SITE_URL.
+ * - Success/cancel URLs are built server-side from the current deployment.
+ *   Preview uses the deployment URL supplied by Vercel; Production always
+ *   uses the canonical site origin. Browser-supplied URLs and hosts are
+ *   never used.
  * - Shipping address is collected during checkout, but no flat shipping
  *   rate is charged; the session total is the product total.
  *
  * SETUP:
  * 1. Add STRIPE_SECRET_KEY to Vercel environment variables.
- * 2. Add SITE_URL (for example https://yehonam.com).
+ * 2. SITE_URL is only used for local/non-Vercel environments. Hosted Preview
+ *    deployments use VERCEL_URL, and Production uses the canonical origin.
  * 3. Never expose STRIPE_SECRET_KEY in frontend code.
  */
 
@@ -22,12 +26,18 @@ const MAX_TOTAL_QTY = 50;
 const ALLOWED_CURRENCY = 'usd';
 const PRICE_ID_RE = /^price_[A-Za-z0-9]+$/;
 const SITE_URL_FALLBACK = 'https://yehonam.com';
+const VERCEL_PREVIEW_HOST_RE = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+vercel\.app$/i;
+
+const { isStripeKeyAllowed } = require('../lib/stripe-env');
+const { findShortages, getStockMap } = require('../lib/inventory');
 
 let stripeClient = null;
 
 function getStripe() {
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key) return null;
+  // Refuses a live key in Preview/local so a mistaken variable cannot charge real cards.
+  if (!isStripeKeyAllowed(key)) return null;
   if (!stripeClient) {
     try {
       stripeClient = require('stripe')(key);
@@ -61,15 +71,41 @@ function parseBody(req) {
   return null;
 }
 
-function getSiteUrl() {
-  const raw = process.env.SITE_URL || SITE_URL_FALLBACK;
+function normalizeOrigin(raw) {
+  if (typeof raw !== 'string' || !raw.trim()) return null;
   try {
-    const url = new URL(raw);
+    const url = new URL(raw.trim());
     if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
     return url.origin;
   } catch {
     return null;
   }
+}
+
+/**
+ * Preview checkouts must return to the deployment that created them.
+ * VERCEL_URL is deployment-scoped and supplied by Vercel; SITE_URL is
+ * intentionally ignored here so a Preview cannot fall back to Production.
+ */
+function getPreviewOrigin() {
+  const vercelUrl = typeof process.env.VERCEL_URL === 'string'
+    ? process.env.VERCEL_URL.trim()
+    : '';
+
+  if (!VERCEL_PREVIEW_HOST_RE.test(vercelUrl)) return null;
+  return `https://${vercelUrl.toLowerCase()}`;
+}
+
+function getSiteUrl() {
+  if (process.env.VERCEL_ENV === 'preview') {
+    return getPreviewOrigin();
+  }
+
+  if (process.env.VERCEL_ENV === 'production') {
+    return SITE_URL_FALLBACK;
+  }
+
+  return normalizeOrigin(process.env.SITE_URL || SITE_URL_FALLBACK);
 }
 
 /**
@@ -134,7 +170,7 @@ function normalizeItems(rawItems) {
 
 /**
  * Confirm a Price ID is still purchasable and belongs to an active product.
- * Returns the Stripe Price object, or null when it is not usable.
+ * Returns { price, productId, productName }, or null when it is not usable.
  */
 async function validatePrice(stripe, priceId) {
   const price = await stripe.prices.retrieve(priceId, { expand: ['product'] });
@@ -152,7 +188,21 @@ async function validatePrice(stripe, priceId) {
 
   if (!product || product.active !== true || product.deleted === true) return null;
 
-  return price;
+  return {
+    price,
+    productId: typeof product.id === 'string' ? product.id : '',
+    productName: typeof product.name === 'string' ? product.name : '',
+  };
+}
+
+function shortageMessage(shortages, names) {
+  const parts = shortages.map((shortage) => {
+    const name = names.get(shortage.productId) || 'This item';
+    return shortage.available <= 0
+      ? `"${name}" is sold out.`
+      : `Only ${shortage.available} of "${name}" left.`;
+  });
+  return `${parts.join(' ')} Please update your cart.`.slice(0, 400);
 }
 
 module.exports = async (req, res) => {
@@ -177,7 +227,7 @@ module.exports = async (req, res) => {
 
   const siteUrl = getSiteUrl();
   if (!siteUrl) {
-    console.error('Checkout configuration error: SITE_URL is invalid');
+    console.error('Checkout configuration error: redirect origin is missing or invalid for this environment');
     return res.status(503).json({ error: 'Checkout is not configured' });
   }
 
@@ -195,13 +245,54 @@ module.exports = async (req, res) => {
     // Re-check every price against Stripe. Any missing/inactive price blocks
     // the whole checkout instead of silently charging a different amount.
     const lineItems = await Promise.all(normalized.items.map(async (item) => {
-      const price = await validatePrice(stripe, item.priceId);
-      if (!price) return null;
-      return { price: price.id, quantity: item.quantity };
+      const checked = await validatePrice(stripe, item.priceId);
+      if (!checked) return null;
+      return {
+        price: checked.price.id,
+        quantity: item.quantity,
+        productId: checked.productId,
+        productName: checked.productName,
+      };
     }));
 
     if (lineItems.some((item) => item === null)) {
       return res.status(400).json({ error: 'One or more items are no longer available' });
+    }
+
+    // Stock check. Several prices (sizes) can belong to one product, so the
+    // quantities are summed per product before comparing with stock. Products
+    // without a stock record are untracked and always allowed.
+    const requestedByProduct = new Map();
+    const productNames = new Map();
+    for (const line of lineItems) {
+      if (!line.productId) continue;
+      requestedByProduct.set(line.productId, (requestedByProduct.get(line.productId) || 0) + line.quantity);
+      productNames.set(line.productId, line.productName);
+    }
+
+    let stockResult;
+    try {
+      stockResult = await getStockMap([...requestedByProduct.keys()]);
+    } catch (stockError) {
+      // Fail closed: do not sell what we cannot confirm is in stock.
+      console.error('Checkout stock check failed:', stockError && stockError.message);
+      return res.status(503).json({ error: 'We could not confirm stock right now. Please try again in a moment.' });
+    }
+
+    if (!stockResult.configured) {
+      console.error('Checkout stock check skipped: SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY are not set in this environment');
+    } else {
+      const shortages = findShortages(requestedByProduct, stockResult.stock);
+      if (shortages.length > 0) {
+        return res.status(409).json({
+          error: shortageMessage(shortages, productNames),
+          unavailable: shortages.map((shortage) => ({
+            productId: shortage.productId,
+            name: productNames.get(shortage.productId) || '',
+            available: shortage.available,
+          })),
+        });
+      }
     }
 
     const totalQuantity = normalized.items.reduce((sum, item) => sum + item.quantity, 0);
@@ -209,7 +300,7 @@ module.exports = async (req, res) => {
     const session = await stripe.checkout.sessions.create({
       mode: 'payment',
       payment_method_types: ['card'],
-      line_items: lineItems,
+      line_items: lineItems.map(({ price, quantity }) => ({ price, quantity })),
       success_url: `${siteUrl}/confirmation.html?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${siteUrl}/cart.html`,
       billing_address_collection: 'required',

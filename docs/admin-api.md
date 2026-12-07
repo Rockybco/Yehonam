@@ -46,13 +46,18 @@ database-backed and no email address is hardcoded in source.
 
 ## Routes
 
-Mutating requests with an `Origin` header must match `SITE_URL` or `VERCEL_URL`.
+Mutating requests with an `Origin` header must match an allowed origin (`lib/site-url.js`):
+
+- Production: `SITE_URL`, `VERCEL_URL`, `VERCEL_PROJECT_PRODUCTION_URL`.
+- Preview: `VERCEL_URL` and `VERCEL_BRANCH_URL` only. `SITE_URL` is ignored so a
+  Preview can never accept or send traffic for the live domain.
+- Local: `SITE_URL`, `VERCEL_URL`.
 
 | Route | Methods | Access | Source of truth |
 |---|---|---|---|
 | `/api/admin/session` | GET | Any active administrator | Supabase Auth + `admin_profiles` |
 | `/api/admin/products` | GET | Any active administrator | Stripe Products/Prices + `product_metadata` |
-| `/api/admin/products` | POST/PATCH/DELETE | Any active administrator | Intentionally returns `501`; no Stripe write |
+| `/api/admin/products` | POST/PATCH/DELETE | Any active administrator | Stripe product/price writes with `STRIPE_ADMIN_SECRET_KEY`, plus Supabase `product_metadata`; 503 if the key is missing or is a live key outside Production |
 | `/api/admin/categories` | GET/POST/PATCH/DELETE | Any active administrator | Supabase `categories` |
 | `/api/admin/orders` | GET/PATCH | Any active administrator | Supabase `orders` + `order_lines`; fulfilment only |
 | `/api/admin/inventory` | POST | Any active administrator | Atomic `adjust_inventory()` |
@@ -120,7 +125,8 @@ explicit ownership transfer from the owner page.
 
 ## Stripe administration design
 
-Future product write support should follow this sequence:
+Product writes are implemented in `lib/admin/handlers/products.js`. The design
+they follow:
 
 1. Create a separate restricted key with **Products Write** and **Prices Write**
    scopes only. Do not broaden the existing storefront key.
@@ -133,8 +139,9 @@ Future product write support should follow this sequence:
 5. Archive products with `active: false`; never permanently delete products.
 6. Keep checkout validation unchanged.
 
-The current routes deliberately stop before step 1.
-`assertStripeWritesDisabled()` returns `501` for all Stripe product mutations.
+Stripe and Supabase cannot be changed in one transaction. If Supabase fails
+after Stripe succeeded on create, the new Stripe product is archived again. On
+edit, Stripe is updated first, then Supabase.
 
 ## Supabase setup required before enabling
 

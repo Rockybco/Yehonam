@@ -60,7 +60,10 @@ export function Orders({ orders, products, busy, onStatusChange }: Props) {
               <tbody>
                 {rows.map((order) => (
                   <tr key={order.id}>
-                    <td><strong>{order.id}</strong></td>
+                    <td>
+                      <strong>{order.id}</strong>
+                      {order.inventoryShortfall ? <><br /><Badge tone="warning">Stock short by {order.inventoryShortfall}</Badge></> : null}
+                    </td>
                     <td>{order.customer}<br /><small className="muted">{order.email}</small></td>
                     <td className="muted">{formatDate(order.date)}</td>
                     <td className="num">{order.lines.reduce((sum, line) => sum + line.quantity, 0)}</td>
@@ -149,6 +152,13 @@ function OrderDetail({ order, products, busy, onStatusChange, onClose }: {
           {order.fulfilment === 'Cancelled' && <p className="error">This order was cancelled.</p>}
         </section>
       </div>
+
+      {order.inventoryShortfall ? (
+        <Notice tone="warning">
+          This order sold {order.inventoryShortfall} more {order.inventoryShortfall === 1 ? 'unit' : 'units'} than were in stock, so stock was set to zero.
+          Restock and ship, offer a backorder, or refund the difference in Stripe.
+        </Notice>
+      ) : null}
 
       <section className="detail-section mt">
         <h3>Items</h3>

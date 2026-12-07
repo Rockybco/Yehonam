@@ -312,13 +312,14 @@ const supabaseState = {
     },
     categories: {
       select: async () => ({
-        data: [{ id: CATEGORY_ID, name: 'Haircare', description: '', active: true, display_order: 1 }],
+        data: [{ id: CATEGORY_ID, name: 'Haircare', slug: 'haircare', description: '', active: true, display_order: 1 }],
         error: null,
       }),
       insert: async ({ payload }) => ({
         data: {
           id: '22222222-2222-4222-8222-222222222222',
           name: payload.name,
+          slug: payload.slug,
           description: payload.description || '',
           active: payload.active !== false,
           display_order: payload.display_order,
@@ -338,7 +339,8 @@ const supabaseState = {
           fulfilment_status: 'Processing',
           payment_intent_id: 'pi_test_admin123',
           currency: 'usd',
-          amount_total: 2500,
+          amount_total: 2000,
+          amount_discount: 500,
         }],
         error: null,
       }),
@@ -346,7 +348,7 @@ const supabaseState = {
     },
     order_lines: {
       select: async () => ({
-        data: [{ order_id: 'cs_test_admin123', product_id: 'prod_A1', name: 'Alpha Oil', quantity: 1, unit_price: 2500 }],
+        data: [{ order_id: 'cs_test_admin123', product_id: 'prod_A1', name: 'Alpha Oil', quantity: 1, unit_price: 2500, inventory_shortfall: 1 }],
         error: null,
       }),
     },
@@ -951,6 +953,7 @@ async function main() {
     assert.strictEqual(priceCreate.args.currency, 'usd');
     assert.strictEqual(priceCreate.args.unit_amount, 2600);
     assert.strictEqual(productUpdate.args.params.default_price, out.body.defaultPriceId);
+    assert.strictEqual(productUpdate.args.params.name, 'Updated name', 'the new name is sent to Stripe');
     assert.strictEqual(oldPriceUpdate.args.params.active, false);
 
     const priceCreateIndex = stripeState.calls.indexOf(priceCreate);
@@ -1282,7 +1285,7 @@ async function main() {
     assert.ok(Array.isArray(out.body), 'categories response is a plain array');
     assert.deepStrictEqual(
       Object.keys(out.body[0]).sort(),
-      ['active', 'description', 'displayOrder', 'id', 'name'],
+      ['active', 'description', 'displayOrder', 'id', 'name', 'slug'],
       'category fields match the admin client type',
     );
     assert.strictEqual(out.body[0].name, 'Haircare');
@@ -1293,6 +1296,7 @@ async function main() {
     const out = await call(handlers.categories, req('POST', {
       id: '',
       name: 'Bodycare',
+      slug: 'bodycare',
       description: 'Body products',
       active: true,
       displayOrder: 3,
@@ -1303,6 +1307,7 @@ async function main() {
     const insert = supabaseState.calls.find((item) => item.table === 'categories' && item.operation === 'insert');
     assert.ok(insert, 'category insert was recorded');
     assert.strictEqual(Object.prototype.hasOwnProperty.call(insert.payload, 'id'), false);
+    assert.strictEqual(insert.payload.slug, 'bodycare');
   });
 
   await test('orders expose verified orders with separate payment and fulfilment state', async () => {
@@ -1579,6 +1584,104 @@ async function main() {
     assert.ok(adminRoutes.includes('stripe.products.create') || productSource.includes('stripe.products.create'));
     assert.strictEqual(fs.existsSync(path.join(ROOT, 'api/admin/register.js')), false);
     assert.ok(fs.existsSync(path.join(ROOT, 'api/admin.js')), 'consolidated admin entry point exists');
+  });
+
+
+  // ---- Added in the audit ----
+
+  await test('product edits send the new name and description to Stripe (regression guard)', async () => {
+    seedAdminProduct('prod_NAMEGUARD', { name: 'Before', description: 'Old text', price: 1500, stock: 3 });
+    clearStripeCalls();
+    const out = await call(handlers.products, req('PATCH', validProduct({
+      id: 'prod_NAMEGUARD', name: 'After', description: '', price: 1500, stock: 3, displayOrder: 2,
+    }), { origin: 'https://shop.example.test' }));
+    assert.strictEqual(out.status, 200, JSON.stringify(out.body));
+    const update = findStripeWrite('products.update');
+    assert.strictEqual(update.args.params.name, 'After', 'name must reach Stripe');
+    assert.strictEqual(update.args.params.description, '', 'an emptied description clears it in Stripe');
+    assert.strictEqual(stripeState.products.get('prod_NAMEGUARD').name, 'After');
+  });
+
+  await test('categories require a valid slug', async () => {
+    for (const slug of [undefined, '', 'Bad Slug', 'under_score', 'a'.repeat(41)]) {
+      const out = await call(handlers.categories, req('POST', { name: 'No slug', slug, active: true, displayOrder: 1 }));
+      assert.strictEqual(out.status, 400, `slug ${JSON.stringify(slug)}`);
+    }
+  });
+
+  await test('orders report the amount charged, the discount and any stock shortfall', async () => {
+    const out = await call(handlers.orders, req('GET'));
+    assert.strictEqual(out.status, 200);
+    const order = out.body[0];
+    assert.strictEqual(order.amountTotal, 2000, 'charged total, not the line price (2500)');
+    assert.strictEqual(order.amountDiscount, 500);
+    assert.strictEqual(order.inventoryShortfall, 1);
+    assert.strictEqual(order.lines[0].inventoryShortfall, 1);
+  });
+
+  await test('the dashboard order total prefers the charged amount (static check of admin/src/utils.ts)', async () => {
+    const source = fs.readFileSync(path.join(ROOT, 'admin/src/utils.ts'), 'utf8');
+    assert.ok(/orderTotal[\s\S]{0,200}amountTotal/.test(source), 'orderTotal reads amountTotal');
+  });
+
+  await test('an adjustment that would make stock negative returns 409, not a generic 500', async () => {
+    seedAdminProduct('prod_NEG', { stock: 1 });
+    const out = await call(handlers.inventory, req('POST', { productId: 'prod_NEG', change: -5, reason: 'Too many' }));
+    assert.strictEqual(out.status, 409);
+    assert.ok(/stock/i.test(out.body.error), out.body.error);
+  });
+
+  const withProcessEnv = async (overrides, fn) => {
+    const saved = {};
+    for (const [key, value] of Object.entries(overrides)) {
+      saved[key] = process.env[key];
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+    try { return await fn(); } finally {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key]; else process.env[key] = value;
+      }
+    }
+  };
+  const siteUrl = require(path.join(ROOT, 'lib/site-url.js'));
+
+  await test('Production admin origins: SITE_URL, VERCEL_URL and the project production domain', async () => {
+    await withProcessEnv({ VERCEL_ENV: 'production', SITE_URL: 'https://yehonam.com', VERCEL_URL: 'yehonam-abc.vercel.app', VERCEL_PROJECT_PRODUCTION_URL: 'www.yehonam.com', VERCEL_BRANCH_URL: undefined }, () => {
+      assert.strictEqual(siteUrl.adminSiteOrigin(), 'https://yehonam.com');
+      assert.deepStrictEqual(siteUrl.allowedAdminOrigins().sort(), ['https://www.yehonam.com', 'https://yehonam-abc.vercel.app', 'https://yehonam.com'].sort());
+    });
+  });
+
+  await test('Preview admin origins ignore SITE_URL so invitations cannot point at Production', async () => {
+    await withProcessEnv({ VERCEL_ENV: 'preview', SITE_URL: 'https://yehonam.com', VERCEL_URL: 'yehonam-abc.vercel.app', VERCEL_BRANCH_URL: 'yehonam-git-feature.vercel.app', VERCEL_PROJECT_PRODUCTION_URL: 'yehonam.com' }, () => {
+      assert.strictEqual(siteUrl.adminSiteOrigin(), 'https://yehonam-abc.vercel.app');
+      const allowed = siteUrl.allowedAdminOrigins();
+      assert.ok(allowed.includes('https://yehonam-git-feature.vercel.app'));
+      assert.ok(allowed.includes('https://yehonam-abc.vercel.app'));
+      assert.strictEqual(allowed.includes('https://yehonam.com'), false);
+    });
+  });
+
+  await test('local admin origin is SITE_URL; garbage values are rejected', async () => {
+    await withProcessEnv({ VERCEL_ENV: undefined, SITE_URL: 'http://localhost:3000', VERCEL_URL: undefined }, () => {
+      assert.strictEqual(siteUrl.adminSiteOrigin(), 'http://localhost:3000');
+    });
+    await withProcessEnv({ VERCEL_ENV: undefined, SITE_URL: 'not a url', VERCEL_URL: undefined }, () => {
+      assert.strictEqual(siteUrl.adminSiteOrigin(), null);
+      assert.deepStrictEqual(siteUrl.allowedAdminOrigins(), []);
+    });
+    await withProcessEnv({ VERCEL_ENV: 'preview', VERCEL_URL: 'evil.com/path?x=1', VERCEL_BRANCH_URL: undefined }, () => {
+      assert.strictEqual(siteUrl.adminSiteOrigin(), null);
+    });
+  });
+
+  await test('an admin write from a Preview branch alias is accepted in Preview, a Production origin is not', async () => {
+    await withProcessEnv({ VERCEL_ENV: 'preview', SITE_URL: 'https://yehonam.com', VERCEL_URL: 'yehonam-abc.vercel.app', VERCEL_BRANCH_URL: 'yehonam-git-feature.vercel.app' }, async () => {
+      const good = await call(handlers.inventory, req('POST', { productId: 'prod_A1', change: 1, reason: 'Test' }, { origin: 'https://yehonam-git-feature.vercel.app' }));
+      assert.notStrictEqual(good.status, 403);
+      const bad = await call(handlers.inventory, req('POST', { productId: 'prod_A1', change: 1, reason: 'Test' }, { origin: 'https://yehonam.com' }));
+      assert.strictEqual(bad.status, 403);
+    });
   });
 
   console.log(results.join('\n'));
