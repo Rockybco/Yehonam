@@ -4,9 +4,20 @@ node_modules/
 # Environment secrets (keep .env.example tracked)
 .env
 .env.local
+.env.*.local
+
+# Generated admin build output (built during Vercel deploy)
+admin/dist/
+.vercel/
 
 # Logs & OS files
 *.log
 npm-debug.log*
 .DS_Store
 Thumbs.db
+
+.vercel
+.env*
+# Keep the safe template tracked, never real env files or backups
+!.env.example
+*.bak

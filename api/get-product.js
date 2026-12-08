@@ -12,11 +12,16 @@ const MAX_PAGES = 10;
 const ALLOWED_CURRENCY = 'usd';
 const PRODUCT_ID_RE = /^prod_[A-Za-z0-9]+$/;
 
+const { isStripeKeyAllowed } = require('../lib/stripe-env');
+const { availabilityFor, loadAvailability } = require('../lib/inventory');
+
 let stripeClient = null;
 
 function getStripe() {
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key) return null;
+  // Refuses a live key in Preview/local so a mistaken variable cannot charge real cards.
+  if (!isStripeKeyAllowed(key)) return null;
   if (!stripeClient) {
     try {
       stripeClient = require('stripe')(key);
@@ -62,6 +67,13 @@ function sanitizeMetadata(metadata) {
     }
   }
   return clean;
+}
+
+// Hidden products remain visible in the admin dashboard but must not be
+// reachable through the public storefront. Only an explicit true hides one.
+function isHiddenProduct(product) {
+  const hidden = product && product.metadata && product.metadata.hidden;
+  return hidden === true || (typeof hidden === 'string' && hidden.trim().toLowerCase() === 'true');
 }
 
 function usablePrice(price) {
@@ -140,7 +152,7 @@ module.exports = async (req, res) => {
   try {
     const product = await stripe.products.retrieve(id, { expand: ['default_price'] });
 
-    if (!product || product.active !== true || product.deleted === true) {
+    if (!product || product.active !== true || product.deleted === true || isHiddenProduct(product)) {
       return res.status(404).json({ error: 'Product not found' });
     }
 
@@ -178,6 +190,10 @@ module.exports = async (req, res) => {
       active: true,
       created: Number.isFinite(product.created) ? product.created : 0,
     };
+
+    // Stock status only (never exact counts). Checkout re-checks stock.
+    const stockMap = await loadAvailability([product.id]);
+    Object.assign(data, availabilityFor(product.id, stockMap));
 
     res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=60, stale-while-revalidate=300');
     return res.status(200).json(data);

@@ -2,13 +2,35 @@
   "name": "yehonam-suds",
   "version": "1.0.0",
   "description": "Yehonam Suds, Hair & Body - Luxury Beauty E-Commerce",
+  "private": true,
+  "engines": {
+    "node": ">=20.19.0"
+  },
   "scripts": {
-    "dev": "npx vercel dev",
-    "build": "echo 'No build step required for static site'",
-    "test": "node tests/yehonam-api-tests.js"
+    "dev": "node scripts/dev-admin.mjs",
+    "dev:admin": "vite --config admin/vite.config.ts",
+    "build": "npm run build:admin",
+    "build:admin": "vite build --config admin/vite.config.ts",
+    "typecheck": "tsc -p admin/tsconfig.json --noEmit",
+    "test": "node tests/yehonam-api-tests.js && node tests/admin-integration-tests.js && node tests/admin-access-tests.js && node tests/admin-catchall-tests.js",
+    "test:db": "bash tests/db/run.sh",
+    "check:syntax": "node scripts/check-syntax.js",
+    "bootstrap:owner": "node scripts/bootstrap-owner.js",
+    "dev:api": "npx vercel dev --listen 3000"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.119.2",
     "nodemailer": "^10.6.1",
     "stripe": "^14.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.28",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^5.2.0",
+    "lucide-react": "^1.83.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8"
   }
 }

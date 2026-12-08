@@ -8,9 +8,11 @@
  * 2. Add STRIPE_WEBHOOK_SECRET to Vercel environment variables.
  *    Stripe Dashboard → Developers → Webhooks → Add endpoint
  *    Events: checkout.session.completed and
- *            checkout.session.async_payment_succeeded (both send the order
- *            confirmation email for paid sessions), payment_intent.payment_failed,
+ *            checkout.session.async_payment_succeeded (both persist paid orders
+ *            and send the confirmation email), payment_intent.payment_failed,
  *            charge.refunded
+ * 3. Add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to the environment that
+ *    receives the webhook, and apply supabase/migrations/0007_order_persistence.sql.
  *
  * RAW BODY:
  * Stripe signs the exact request bytes. Vercel's Node.js helper buffers the
@@ -19,22 +21,32 @@
  * function: that returns a parsed object and would break the signature.
  *
  * IMPORTANT:
- * This project has no database or order store. Paid Checkout Sessions send a
- * branded order confirmation email through lib/email.js, with PaymentIntent
- * metadata and in-process guards to reduce duplicate deliveries. Failed
- * payments and refunds are logged only. SMTP failures return a retryable
- * response so Stripe can retry the webhook.
+ * Paid Checkout Sessions are persisted through lib/order-persistence.js and
+ * then send a branded order confirmation email through lib/email.js. The
+ * Checkout Session ID is the unique order id/idempotency key, so duplicate
+ * deliveries create neither a second order, duplicate order lines nor a second
+ * stock deduction (stock is deducted inside the same database function, in the
+ * same transaction as the order insert). Failed payments are logged only.
+ * A fully refunded charge marks the order Refunded; refunds never restock.
+ * Database and SMTP failures return a retryable response so Stripe can retry
+ * the webhook.
  */
 
 const { sendOrderConfirmationEmail } = require('../lib/email');
+const { markOrderRefunded, persistVerifiedOrder } = require('../lib/order-persistence');
+const { withAllLineItems } = require('../lib/stripe-session');
 
 const MAX_BODY_BYTES = 1024 * 1024;
+
+const { isStripeKeyAllowed } = require('../lib/stripe-env');
 
 let stripeClient = null;
 
 function getStripe() {
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key) return null;
+  // Refuses a live key in Preview/local so a mistaken variable cannot charge real cards.
+  if (!isStripeKeyAllowed(key)) return null;
   if (!stripeClient) {
     try {
       stripeClient = require('stripe')(key);
@@ -116,28 +128,40 @@ module.exports = async (req, res) => {
 
   // Shared by completed/async-succeeded events: re-retrieve the session
   // with expanded line items and the payment intent (the event payload is
-  // not guaranteed to contain the full product data needed by the email),
-  // then send the order confirmation email only when the session is
-  // verified as paid. Returns the email result when paid, otherwise null.
-  async function sendEmailForCompletedSession(event, eventName) {
-    const session = await stripe.checkout.sessions.retrieve(event.data.object.id, {
+  // not guaranteed to contain the full product data needed by persistence or
+  // the email), then persist the order and send the confirmation email only
+  // when the session is verified as paid. Returns the email result when paid,
+  // otherwise null. A persistence failure throws so Stripe retries the event.
+  async function processCompletedSession(event, eventName) {
+    const retrieved = await stripe.checkout.sessions.retrieve(event.data.object.id, {
       expand: ['line_items', 'payment_intent'],
     });
+    // Expanding line_items returns at most 10 lines; load the rest so the
+    // order, the receipt and the stock deduction all see every line.
+    const session = retrieved ? await withAllLineItems(stripe, retrieved) : retrieved;
 
     if (!session || session.payment_status !== 'paid') {
       console.log(
         `[stripe] ${eventName} session=${event.data.object.id} ` +
-        `payment_status=${session ? session.payment_status : 'missing'} (not paid; no email)`
+        `payment_status=${session ? session.payment_status : 'missing'} ` +
+        `(not paid; no order or email)`
       );
       return null;
     }
+
+    const persistence = await persistVerifiedOrder(session);
+    console.log(
+      `[stripe] ${eventName} session=${session.id} ` +
+      `order=${persistence.inserted ? 'created' : 'duplicate (idempotent)'}`
+    );
 
     const result = await sendOrderConfirmationEmail(session, stripe);
     console.log(
       `[stripe] ${eventName} session=${session.id} ` +
       `payment_status=${session.payment_status} ` +
       `amount=${session.amount_total} ${session.currency} ` +
-      `email=${result.reason === 'already-sent' ? 'already-sent (deduped)' : (result.sent ? 'sent' : 'skipped')}`
+      `email=${result.reason === 'already-sent' ? 'already-sent (deduped)' : (result.sent ? 'sent' : 'skipped')} ` +
+      `reason=${result.reason || 'sent'}`
     );
     return result;
   }
@@ -156,16 +180,16 @@ module.exports = async (req, res) => {
   try {
     switch (event.type) {
       case 'checkout.session.completed': {
-        const retry = emailRetryResponse(await sendEmailForCompletedSession(event, 'checkout.session.completed'));
+        const retry = emailRetryResponse(await processCompletedSession(event, 'checkout.session.completed'));
         if (retry) return retry;
         break;
       }
 
       case 'checkout.session.async_payment_succeeded': {
         // Fires for delayed payment methods (e.g., bank accounts, Klarna)
-        // when the async payment completes. Only send the email when the
+        // when the async payment completes. Only persist and email when the
         // session is verified as paid.
-        const retry = emailRetryResponse(await sendEmailForCompletedSession(event, 'checkout.session.async_payment_succeeded'));
+        const retry = emailRetryResponse(await processCompletedSession(event, 'checkout.session.async_payment_succeeded'));
         if (retry) return retry;
         break;
       }
@@ -185,8 +209,24 @@ module.exports = async (req, res) => {
         const charge = event.data.object;
         console.log(
           `[stripe] charge.refunded id=${charge.id} ` +
-          `amount_refunded=${charge.amount_refunded} ${charge.currency}`
+          `amount_refunded=${charge.amount_refunded} ${charge.currency} ` +
+          `fully_refunded=${charge.refunded === true}`
         );
+
+        // Only a full refund changes the order. Partial refunds are logged
+        // above and handled by the owner in Stripe.
+        if (charge.refunded === true) {
+          const paymentIntentId = typeof charge.payment_intent === 'string'
+            ? charge.payment_intent
+            : (charge.payment_intent && charge.payment_intent.id) || '';
+          if (paymentIntentId) {
+            const changed = await markOrderRefunded(paymentIntentId);
+            console.log(
+              `[stripe] charge.refunded payment_intent=${paymentIntentId} ` +
+              `order=${changed ? 'marked Refunded' : 'no Paid order to update'}`
+            );
+          }
+        }
         break;
       }
 
@@ -197,8 +237,8 @@ module.exports = async (req, res) => {
 
     return res.status(200).json({ received: true });
   } catch (error) {
-    // Returning 500 tells Stripe to retry. This is also used for SMTP send
-    // failures so a temporary mail problem does not lose the confirmation.
+    // Returning 500 tells Stripe to retry. This covers transient database
+    // failures and SMTP send failures; neither changes the payment itself.
     console.error('Webhook handler error:', error.message);
     return res.status(500).json({ error: 'Webhook handler failed' });
   }

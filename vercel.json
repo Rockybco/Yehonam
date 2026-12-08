@@ -1,13 +1,20 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "installCommand": "npm install --omit=dev",
+  "installCommand": "npm install",
+  "buildCommand": "npm run build && node scripts/copy-admin-entry.js",
   "outputDirectory": ".",
   "rewrites": [
+    {
+      "source": "/api/admin/:path*",
+      "destination": "/api/admin?__admin_path=:path*"
+    },
     { "source": "/about", "destination": "/about.html" },
     { "source": "/shop", "destination": "/shop.html" },
     { "source": "/contact", "destination": "/contact.html" },
     { "source": "/cart", "destination": "/cart.html" },
-    { "source": "/faq", "destination": "/faq.html" }
+    { "source": "/faq", "destination": "/faq.html" },
+    { "source": "/admin", "destination": "/admin/dist/index.html" },
+    { "source": "/admin/(.*)", "destination": "/admin/dist/index.html" }
   ],
   "headers": [
     {
@@ -21,11 +28,34 @@
     },
     {
       "source": "/css/(.*)",
-      "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }]
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
+      ]
     },
     {
       "source": "/js/(.*)",
-      "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }]
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/admin/dist/assets/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+      ]
+    },
+    {
+      "source": "/api/admin/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store" },
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
+      ]
+    },
+    {
+      "source": "/admin/(.*)",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
+      ]
     }
   ]
 }

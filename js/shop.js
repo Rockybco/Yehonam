@@ -109,6 +109,9 @@ const Shop = (() => {
       variants,
       metadata,
       active: raw.active !== false,
+      // Stock status from the API. Missing means untracked, so purchasable.
+      inStock: raw.inStock !== false,
+      lowStock: raw.lowStock === true,
       created: Number.isFinite(raw.created) ? raw.created : 0,
     };
   }
@@ -162,7 +165,8 @@ const Shop = (() => {
     const category = escapeHtml(categoryText || 'Product');
     const categoryKey = escapeHtml((categoryText || 'product').toLowerCase());
     const productUrl = `product.html?id=${encodeURIComponent(product.id)}`;
-    const canBuy = Boolean(product.priceId);
+    const hasPrice = Boolean(product.priceId);
+    const canBuy = hasPrice && product.inStock !== false;
 
     const originalPrice = parseInt(product.metadata.original_price, 10);
     const hasOriginalPrice = Number.isFinite(originalPrice) && originalPrice > product.price;
@@ -178,7 +182,7 @@ const Shop = (() => {
       ? `<img src="${escapeHtml(image)}" alt="${name}" loading="lazy">`
       : `<div style="width:100%;height:100%;background:linear-gradient(135deg,#0E6B3B,#084D29);display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,0.25);font-family:Georgia,serif;font-style:italic;padding:20px;text-align:center;">${name}</div>`;
 
-    const priceHtml = canBuy
+    const priceHtml = hasPrice
       ? `${product.priceIsFrom ? '<span class="price-from">From </span>' : ''}${Cart.formatPrice(product.price)}`
       : 'Unavailable';
 
@@ -201,7 +205,7 @@ const Shop = (() => {
           </div>
           <div class="product-card-actions">
             <button type="button" class="btn btn-primary btn-sm" style="flex:1" data-add-id="${escapeHtml(product.id)}" ${canBuy ? '' : 'disabled'}>
-              ${canBuy ? 'Add to Cart' : 'Unavailable'}
+              ${canBuy ? 'Add to Cart' : (hasPrice ? 'Sold Out' : 'Unavailable')}
             </button>
             <a href="${productUrl}" class="btn btn-outline-gold btn-sm">View</a>
           </div>
@@ -275,7 +279,7 @@ const Shop = (() => {
 
     // Availability (the API already excludes inactive products)
     if (activeFilters.availability === 'available') {
-      products = products.filter((product) => product.active !== false && product.priceId);
+      products = products.filter((product) => product.active !== false && product.priceId && product.inStock !== false);
     }
 
     // Search
@@ -380,6 +384,7 @@ const Shop = (() => {
 
     const variants = product.variants.slice();
     let selectedVariant = variants.find((variant) => variant.priceId === product.priceId) || variants[0] || null;
+    const soldOut = product.inStock === false;
     const images = product.images;
     const primaryImage = images[0] || '';
     const categoryText = typeof product.metadata.category === 'string' ? product.metadata.category : '';
@@ -462,21 +467,25 @@ const Shop = (() => {
 
         ${variantHtml}
 
-        ${selectedVariant ? `
+        ${selectedVariant && !soldOut && product.lowStock ? '<p style="color:var(--gold);font-size:0.9rem;margin:0 0 12px">Only a few left in stock.</p>' : ''}
+
+        ${selectedVariant && !soldOut ? `
           <div class="qty-selector" id="qty-selector">
             <button type="button" class="qty-btn" data-qty-delta="-1" aria-label="Decrease quantity">−</button>
             <span class="qty-num" id="qty-display">1</span>
             <button type="button" class="qty-btn" data-qty-delta="1" aria-label="Increase quantity">+</button>
           </div>
+        ` : soldOut ? `
+          <p class="product-unavailable">This product is currently sold out. Please check back soon or contact us for help.</p>
         ` : `
           <p class="product-unavailable">This product is currently unavailable. Please check back soon or contact us for help.</p>
         `}
 
         <div class="product-cta">
-          <button type="button" class="btn btn-primary" style="flex:1" id="add-to-cart-btn" ${selectedVariant ? '' : 'disabled'}>
-            Add to Cart
+          <button type="button" class="btn btn-primary" style="flex:1" id="add-to-cart-btn" ${selectedVariant && !soldOut ? '' : 'disabled'}>
+            ${soldOut ? 'Sold Out' : 'Add to Cart'}
           </button>
-          <button type="button" class="btn btn-dark" style="flex:1" id="buy-now-btn" ${selectedVariant ? '' : 'disabled'}>
+          <button type="button" class="btn btn-dark" style="flex:1" id="buy-now-btn" ${selectedVariant && !soldOut ? '' : 'disabled'}>
             Buy Now
           </button>
         </div>
@@ -530,6 +539,11 @@ const Shop = (() => {
     });
 
     function addSelectedToCart(goToCart) {
+      if (soldOut) {
+        Cart.showToast('This product is currently sold out.', 'error');
+        return;
+      }
+
       if (!selectedVariant) {
         Cart.showToast('This product is currently unavailable.', 'error');
         return;
@@ -680,13 +694,19 @@ async function proceedToCheckout() {
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.url) {
-      throw new Error(typeof data.error === 'string' ? data.error : 'Checkout failed');
+      const failure = new Error(typeof data.error === 'string' ? data.error : 'Checkout failed');
+      // Show the server's message only for errors the customer can act on
+      // (out of stock, item removed, stock check unavailable).
+      failure.userMessage = [400, 409, 503].includes(res.status) && typeof data.error === 'string'
+        ? data.error.slice(0, 400)
+        : '';
+      throw failure;
     }
 
     window.location.href = data.url;
   } catch (err) {
     console.error('Checkout error:', err);
-    Cart.showToast('Checkout could not be started. Please try again.', 'error');
+    Cart.showToast((err && err.userMessage) || 'Checkout could not be started. Please try again.', 'error');
     checkoutInProgress = false;
     if (button) {
       button.disabled = false;
@@ -703,6 +723,10 @@ document.addEventListener('click', (event) => {
   const addButton = target.closest('[data-add-id]');
   if (addButton) {
     const product = Shop.getProduct(addButton.dataset.addId);
+    if (product && product.inStock === false) {
+      Cart.showToast('This product is currently sold out.', 'error');
+      return;
+    }
     if (!product || !product.priceId) {
       Cart.showToast('This product is currently unavailable.', 'error');
       return;
