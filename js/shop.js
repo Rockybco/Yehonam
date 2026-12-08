@@ -195,7 +195,6 @@ const Shop = (() => {
           </div>
         </a>
         <div class="product-info">
-          <div class="product-category">${category}</div>
           <a href="${productUrl}">
             <h3 class="product-name">${name}</h3>
           </a>
@@ -455,7 +454,6 @@ const Shop = (() => {
         <div class="breadcrumb">
           <a href="index.html">Home</a> /
           <a href="shop.html">Shop</a> /
-          ${categoryText ? `<a href="shop.html?category=${encodeURIComponent(categoryText.toLowerCase())}">${category}</a> / ` : ''}
           <span>${name}</span>
         </div>
 
