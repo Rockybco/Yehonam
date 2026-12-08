@@ -9,7 +9,6 @@ export type Page = 'overview' | 'products' | 'categories' | 'orders' | 'inventor
 export const PAGES: { key: Page; label: string; icon: LucideIcon; text: string; ownerOnly?: boolean }[] = [
   { key: 'overview', label: 'Overview', icon: LayoutDashboard, text: "Here's what's happening with your store." },
   { key: 'products', label: 'Products', icon: Package, text: 'Manage your catalogue, pricing and visibility.' },
-  { key: 'categories', label: 'Categories', icon: Tags, text: 'Organise how products are grouped in your store.' },
   { key: 'orders', label: 'Orders', icon: ShoppingBag, text: 'Track payments and fulfil customer orders.' },
   { key: 'inventory', label: 'Inventory', icon: Warehouse, text: 'Keep stock levels accurate and spot shortages early.' },
   {
@@ -108,7 +107,6 @@ export function Shell({
           <AdminAvatar name={displayName} label={displayName} />
         </header>
         <main className="content">{children}</main>
-        <footer className="footnote">Stripe is the source of truth for products and payments. YEHONAM SUDS · STORE ADMIN</footer>
       </div>
     </div>
   );

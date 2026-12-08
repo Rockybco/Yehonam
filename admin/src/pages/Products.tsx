@@ -39,11 +39,7 @@ export function Products({ products, categories, busy, onNew, onEdit, onArchive 
           <div className="input-wrap search">
             <Search size={16} />
             <input aria-label="Search products" placeholder="Search products" value={query} onChange={(event) => setQuery(event.target.value)} />
-          </div>
-          <select className="filter" aria-label="Filter by category" value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>
-            <option value="all">All categories</option>
-            {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-          </select>
+          </div> 
           <select className="filter" aria-label="Filter by availability" value={availability} onChange={(event) => setAvailability(event.target.value as Availability)}>
             <option value="all">All products</option>
             <option value="in">In stock</option>
@@ -62,7 +58,6 @@ export function Products({ products, categories, busy, onNew, onEdit, onArchive 
             <table>
               <thead>
                 <tr>
-                  <th>Product</th><th>Category</th><th className="num">Price</th><th className="num">Stock</th>
                   <th>Status</th><th>Updated</th><th><span className="sr">Actions</span></th>
                 </tr>
               </thead>
@@ -197,7 +192,6 @@ export function ProductForm({ product, categories, onSave, onClose }: {
     event.preventDefault();
     const found: Errors = {};
     if (draft.name.trim().length < 3) found.name = 'Use at least 3 characters.';
-    if (!draft.categoryId) found.categoryId = 'Choose a category.';
     const priceCents = Math.round(Number(draft.price) * 100);
     if (!Number.isFinite(priceCents) || priceCents <= 0) found.price = 'Enter a price above zero.';
     if (!/^\d+$/.test(draft.stock)) found.stock = 'Enter a whole number, 0 or more.';
@@ -244,12 +238,6 @@ export function ProductForm({ product, categories, onSave, onClose }: {
       <form id="product-form" className="form-grid" onSubmit={submit} noValidate>
         <Field label="Product name" error={errors.name} wide>
           <input value={draft.name} onChange={(event) => set('name', event.target.value)} />
-        </Field>
-        <Field label="Category" error={errors.categoryId}>
-          <select value={draft.categoryId} onChange={(event) => set('categoryId', event.target.value)}>
-            <option value="">Choose a category</option>
-            {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-          </select>
         </Field>
         <Field label="Visibility">
           <select value={draft.status} onChange={(event) => set('status', event.target.value as Draft['status'])}>
