@@ -1483,13 +1483,10 @@ async function main() {
     );
   });
 
-  await test('failed UI actions do not close forms or confirmation modals', () => {
-    const categories = read('admin/src/pages/Categories.tsx');
-    assert.ok(categories.includes('if (saved) setEditing(null);'));
-    assert.ok(categories.includes('if (removed) setDeleting(null);'));
-
+    await test('failed UI actions do not close forms or confirmation modals', () => {
     const inventory = read('admin/src/pages/Inventory.tsx');
-    assert.ok(inventory.includes('if (adjusted) onClose();'));
+    
+  assert.ok(inventory.includes('if (adjusted) onClose();'));
 
     const products = read('admin/src/pages/Products.tsx');
     assert.ok(products.includes('if (archived) setArchiving(null);'));

@@ -44,7 +44,7 @@ export function LoadingState({ label = 'Loading…' }: { label?: string }) {
   );
 }
 
-export function ErrorState({ title = 'Something went wrong', message, onRetry }: { title?: string; message: string; onRetry?: () => void }) {
+export function ErrorState({ title = '  ', message, onRetry }: { title?: string; message: string; onRetry?: () => void }) {
   return (
     <div className="state-block" role="alert">
       <AlertTriangle size={22} aria-hidden="true" />

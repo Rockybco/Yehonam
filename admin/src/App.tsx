@@ -14,7 +14,7 @@ import { Overview } from './pages/Overview';
 import { ProductForm, Products } from './pages/Products';
 import { Orders } from './pages/Orders';
 import { Inventory } from './pages/Inventory';
-import { Categories } from './pages/Categories';
+
 
 const emptyRoute = (): AdminRoute => readRoute();
 
@@ -194,8 +194,6 @@ export default function App() {
     switch (page) {
       case 'products':
         return <Products products={products} categories={categories} busy={busy} onNew={() => setProductEditor('new')} onEdit={setProductEditor} onArchive={archiveProduct} />;
-      case 'categories':
-        return <Categories categories={categories} products={products} busy={busy} onSave={saveCategory} onDelete={deleteCategory} />;
       case 'orders':
         return <Orders orders={orders} products={products} busy={busy} onStatusChange={updateFulfilment} />;
       case 'inventory':
