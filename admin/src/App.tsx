@@ -14,12 +14,16 @@ import { Overview } from './pages/Overview';
 import { ProductForm, Products } from './pages/Products';
 import { Orders } from './pages/Orders';
 import { Inventory } from './pages/Inventory';
+import { useIdleTimeout } from './lib/idle';
 
 
 const emptyRoute = (): AdminRoute => readRoute();
 
 export default function App() {
   const auth = useAuth();
+    const idleWarning = useIdleTimeout(auth.status === 'signedIn', () => {
+    void auth.signOut();
+   });
   const [route, setRoute] = useState<AdminRoute>(emptyRoute);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -249,7 +253,7 @@ export default function App() {
           <p>You will need to sign in again to manage the store.</p>
         </Modal>
       )}
-
+{idleWarning && <div className="notice notice-warning" role="status">You'll be signed out in 1 minute due to inactivity.</div>}
       <Toaster toasts={toasts} dismiss={dismiss} />
     </>
   );
