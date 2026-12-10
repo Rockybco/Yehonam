@@ -33,7 +33,7 @@ export function ForgotPassword() {
     <AuthShell
       eyebrow="Account recovery"
       title="Reset your password."
-      description="Enter your administrator email and Supabase Auth will send a secure recovery link."
+      description="Enter your administrator email and We will email you a recovery link."
       notice={configurationError}
     >
       {sent ? (

@@ -509,7 +509,7 @@ async function main() {
     assert.ok(/function initialFlowType\(\): AuthFlowType/.test(client));
     assert.strictEqual(
       (client.match(/return 'implicit';/g) || []).length,
-      2,
+      3,
       'implicit is only ever chosen for a guarded callback',
     );
     assert.ok(client.includes('path !== INVITE_ROUTE && path !== RESET_ROUTE) return \'pkce\''), 'other routes stay on PKCE');
@@ -523,8 +523,9 @@ async function main() {
     // points and all remain on the shared client.
     const auth = read('admin/src/lib/auth.tsx');
     assert.ok(auth.includes('signInWithPassword'));
-    assert.ok(auth.includes('resetPasswordForEmail'));
-    assert.ok(auth.includes("adminRedirectUrl('reset-password')"));
+    assert.ok(auth.includes('/api/admin/password-reset'), 'password reset is sent through the Yehonam email route');
+    assert.ok(!auth.includes('resetPasswordForEmail'), 'Supabase reset email is no longer used');    
+    assert.ok(auth.includes('/api/admin/password-reset'), 'password reset is sent through the Yehonam email route');
     assert.ok(auth.includes('updateUser'));
     assert.ok(auth.includes('signOut()'));
     assert.ok(auth.includes('onAuthStateChange'));
