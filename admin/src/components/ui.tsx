@@ -38,13 +38,7 @@ export function EmptyState({ title, text }: { title: string; text: string }) {
 export function LoadingState({ label = 'Loading…' }: { label?: string }) {
   return (
     <div className="state-block" role="status" aria-live="polite">
-      <div className="brand-loader" aria-hidden="true">
-        <svg viewBox="0 0 64 64" width="64" height="64" className="brand-loader-svg">
-          <circle className="brand-loader-track" cx="32" cy="32" r="26" />
-          <circle className="brand-loader-arc" cx="32" cy="32" r="26" pathLength="100" />
-          <text className="brand-loader-mark" x="32" y="40" textAnchor="middle">Y</text>
-        </svg>
-      </div>
+      <span className="spinner" aria-hidden="true" />
       <p className="muted">{label}</p>
     </div>
   );
