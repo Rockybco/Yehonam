@@ -291,3 +291,47 @@
   #admin-root .login-brand { padding: 28px; }
   #admin-root .login-brand h2 { font-size: 1.6rem; }
 }
+/* Motion. Respects users who have turned off animations. */
+@media (prefers-reduced-motion: no-preference) {
+  #admin-root .stat,
+  #admin-root .card,
+  #admin-root .cat-card {
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+  #admin-root .stat:hover,
+  #admin-root .card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+  }
+  #admin-root .btn {
+    transition: transform 0.15s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+  }
+  #admin-root .btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+  #admin-root .btn:active:not(:disabled) {
+    transform: translateY(0);
+  }
+  #admin-root .view,
+  #admin-root main > section {
+    animation: admin-fade-in 0.35s ease both;
+  }
+  #admin-root .modal,
+  #admin-root .notice {
+    animation: admin-fade-in 0.25s ease both;
+  }
+}
+
+@keyframes admin-fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #admin-root *,
+  #admin-root *::before,
+  #admin-root *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
