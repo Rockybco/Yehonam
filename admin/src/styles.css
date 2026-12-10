@@ -326,6 +326,38 @@
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
 }
+/* Loader: gold arc draws around the emerald disc, with a soft breathing Y. */
+#admin-root .brand-loader { display: grid; place-items: center; margin: 0 auto 12px; width: 64px; height: 64px; }
+#admin-root .brand-loader-svg { overflow: visible; }
+#admin-root .brand-loader-track { fill: #0E3B24; stroke: rgba(232, 184, 75, 0.18); stroke-width: 2; }
+#admin-root .brand-loader-arc {
+  fill: none;
+  stroke: #E8B84B;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 25 75;
+  transform: rotate(-90deg);
+  transform-origin: 32px 32px;
+}
+#admin-root .brand-loader-mark {
+  fill: #F7DC86;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 24px;
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #admin-root .brand-loader-arc { animation: admin-loader-draw 1.6s ease-in-out infinite; }
+  #admin-root .brand-loader-mark { animation: admin-loader-breathe 1.6s ease-in-out infinite; transform-origin: 32px 32px; }
+}
+@keyframes admin-loader-draw {
+  0% { stroke-dasharray: 0 100; stroke-dashoffset: 0; }
+  50% { stroke-dasharray: 60 40; stroke-dashoffset: 0; }
+  100% { stroke-dasharray: 0 100; stroke-dashoffset: -100; }
+}
+@keyframes admin-loader-breathe {
+  0%, 100% { opacity: 0.75; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
 
 @media (prefers-reduced-motion: reduce) {
   #admin-root *,
