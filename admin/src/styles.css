@@ -284,15 +284,6 @@
   #admin-root .search { width: 100%; }
   #admin-root .filter { flex: 1; }
 }
-#admin-root .brand-loader-img { display: block; margin: 0 auto 12px; width: 64px; height: 64px; object-fit: contain; }
-@media (prefers-reduced-motion: no-preference) {
-  #admin-root .brand-loader-img { animation: admin-loader-breathe 1.6s ease-in-out infinite; }
-}
-@keyframes admin-loader-breathe {
-  0%, 100% { opacity: 0.6; transform: scale(1); }
-  50% { opacity: 1; transform: scale(1.05); }
-}
-
 @media (max-width: 600px) {
   #admin-root .form-grid,
   #admin-root .detail-grid { grid-template-columns: 1fr; }

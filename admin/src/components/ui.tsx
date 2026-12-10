@@ -38,7 +38,7 @@ export function EmptyState({ title, text }: { title: string; text: string }) {
 export function LoadingState({ label = 'Loading…' }: { label?: string }) {
   return (
     <div className="state-block" role="status" aria-live="polite">
-      <img src="/images/logo.svg" alt="" aria-hidden="true" className="brand-loader-img" width="64" height="64" />
+      <span className="spinner" aria-hidden="true" />
       <p className="muted">{label}</p>
     </div>
   );
