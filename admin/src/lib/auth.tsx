@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { AdminProfile } from '../data/types';
 import { adminApi, ApiError } from './api';
 import { ADMIN_BASE, authPath, navigate } from './router';
-import { adminRedirectUrl, supabase, supabaseConfigured } from './supabase';
+import { supabase, supabaseConfigured } from './supabase';
 
 export type AuthStatus = 'loading' | 'signedOut' | 'signedIn';
 
@@ -110,12 +110,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     navigate(authPath('login'), { replace: true });
   }, []);
 
+  // Sent by the server through the Yehonam email sender, so the browser only
+  // makes a request. The response is the same whether or not the address exists.
   const requestPasswordReset = useCallback(async (email: string) => {
-    if (!supabase) throw new Error(NOT_CONFIGURED);
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: adminRedirectUrl('reset-password'),
+    const response = await fetch('/api/admin/password-reset', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ email }),
     });
-    if (error) throw new Error(error.message);
+    if (!response.ok) throw new Error('Unable to send the recovery email. Try again shortly.');
   }, []);
 
   const resetPassword = useCallback(async (password: string) => {

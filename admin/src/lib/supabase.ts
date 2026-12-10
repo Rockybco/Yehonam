@@ -93,6 +93,10 @@ function initialFlowType(): AuthFlowType {
 
   if (hasCallbackError()) return 'implicit';
 
+  if (path === RESET_ROUTE && fragmentParams().get('type') === 'recovery' && fragmentParams().has('access_token')) {
+    return 'implicit';
+  }
+
   if (
     path === INVITE_ROUTE
     && searchParams().has('invite')
