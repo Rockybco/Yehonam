@@ -7,12 +7,21 @@ import { LoadingState, Notice } from '../components/ui';
 
 type InviteState = 'loading' | 'success' | 'error' | 'password';
 
+const RULES = [
+  { label: 'Uppercase letter', test: (value: string) => /[A-Z]/.test(value) },
+  { label: 'Lowercase letter', test: (value: string) => /[a-z]/.test(value) },
+  { label: '8 characters or more', test: (value: string) => value.length >= 8 },
+  { label: 'A number', test: (value: string) => /[0-9]/.test(value) },
+  { label: 'A special character', test: (value: string) => /[^A-Za-z0-9]/.test(value) },
+];
+
 export function AcceptInvitation() {
   const auth = useAuth();
   const [state, setState] = useState<InviteState>('loading');
   const [message, setMessage] = useState('Verifying your invitation…');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -55,17 +64,15 @@ export function AcceptInvitation() {
     return () => { cancelled = true; };
   }, [auth.status]);
 
-  const openDashboard = () => {
-    setState('success');
-    setMessage('Opening the dashboard…');
-    window.setTimeout(() => window.location.assign(ADMIN_BASE), 800);
-  };
+  const allRulesMet = RULES.every((rule) => rule.test(password));
+  const matches = confirm.length > 0 && password === confirm;
+  const mismatch = confirm.length > 0 && password !== confirm;
 
   const savePassword = async (event: React.FormEvent) => {
     event.preventDefault();
     setFormError('');
-    if (password.length < 12) {
-      setFormError('Use at least 12 characters.');
+    if (!allRulesMet) {
+      setFormError('Your password does not meet all the requirements yet.');
       return;
     }
     if (password !== confirm) {
@@ -79,7 +86,9 @@ export function AcceptInvitation() {
     setSaving(true);
     try {
       await auth.resetPassword(password);
-      openDashboard();
+      setState('success');
+      setMessage('Password saved. Opening the dashboard…');
+      window.setTimeout(() => window.location.assign(ADMIN_BASE), 800);
     } catch (error) {
       setFormError(error instanceof Error ? error.message : 'Unable to save your password.');
     } finally {
@@ -97,7 +106,7 @@ export function AcceptInvitation() {
       <section className="login-panel">
         <div className="login-form">
           <p className="eyebrow">Invitation</p>
-          <h1>{state === 'password' ? 'Set your password' : 'Accept access'}</h1>
+          <h1>{state === 'password' ? 'Create your password' : 'Accept access'}</h1>
 
           {state === 'loading' && <LoadingState label={message} />}
 
@@ -117,39 +126,52 @@ export function AcceptInvitation() {
           {state === 'password' && (
             <>
               <Notice tone="success">{message}</Notice>
-              <p className="small muted">
-                Set a password so you can sign in later. You can also skip this and sign in with an emailed link.
-              </p>
               <form onSubmit={savePassword} className="form-grid">
                 <label>
-                  New password
-                  <input
-                    type="password"
-                    autoComplete="new-password"
-                    minLength={12}
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                    required
-                  />
+                  Enter password
+                  <div className="actions">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      required
+                    />
+                    <button type="button" className="btn" onClick={() => setShowPassword((value) => !value)}>
+                      {showPassword ? 'Hide' : 'Show'}
+                    </button>
+                  </div>
                 </label>
+
+                <ul className="small" style={{ listStyle: 'none', paddingLeft: 0 }}>
+                  {RULES.map((rule) => {
+                    const met = rule.test(password);
+                    return (
+                      <li key={rule.label} style={{ color: met ? '#4caf50' : '#e08a7f' }}>
+                        {met ? '✓' : '✗'} {rule.label}
+                      </li>
+                    );
+                  })}
+                </ul>
+
                 <label>
                   Confirm password
                   <input
-                    type="password"
+                    type={showPassword ? 'text' : 'password'}
                     autoComplete="new-password"
-                    minLength={12}
                     value={confirm}
                     onChange={(event) => setConfirm(event.target.value)}
                     required
                   />
                 </label>
+                {mismatch && <p className="small" style={{ color: '#e08a7f' }}>Passwords do not match</p>}
+                {matches && <p className="small" style={{ color: '#4caf50' }}>Passwords match</p>}
+
                 {formError && <Notice tone="error">{formError}</Notice>}
+
                 <div className="actions">
-                  <button type="submit" className="btn primary" disabled={saving}>
+                  <button type="submit" className="btn primary" disabled={saving || !allRulesMet || !matches}>
                     {saving ? 'Saving…' : 'Save password'}
-                  </button>
-                  <button type="button" className="btn" onClick={openDashboard} disabled={saving}>
-                    Skip for now
                   </button>
                 </div>
               </form>
