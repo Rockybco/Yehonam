@@ -284,54 +284,19 @@
   #admin-root .search { width: 100%; }
   #admin-root .filter { flex: 1; }
 }
+#admin-root .brand-loader-img { display: block; margin: 0 auto 12px; width: 64px; height: 64px; object-fit: contain; }
+@media (prefers-reduced-motion: no-preference) {
+  #admin-root .brand-loader-img { animation: admin-loader-breathe 1.6s ease-in-out infinite; }
+}
+@keyframes admin-loader-breathe {
+  0%, 100% { opacity: 0.6; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.05); }
+}
+
 @media (max-width: 600px) {
   #admin-root .form-grid,
   #admin-root .detail-grid { grid-template-columns: 1fr; }
   #admin-root .login { grid-template-columns: 1fr; }
   #admin-root .login-brand { padding: 28px; }
   #admin-root .login-brand h2 { font-size: 1.6rem; }
-}
-/* Motion. Respects users who have turned off animations. */
-@media (prefers-reduced-motion: no-preference) {
-  #admin-root .stat,
-  #admin-root .card,
-  #admin-root .cat-card {
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
-  }
-  #admin-root .stat:hover,
-  #admin-root .card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
-  }
-  #admin-root .btn {
-    transition: transform 0.15s ease, background-color 0.2s ease, box-shadow 0.2s ease;
-  }
-  #admin-root .btn:hover:not(:disabled) {
-    transform: translateY(-1px);
-  }
-  #admin-root .btn:active:not(:disabled) {
-    transform: translateY(0);
-  }
-  #admin-root .view,
-  #admin-root main > section {
-    animation: admin-fade-in 0.35s ease both;
-  }
-  #admin-root .modal,
-  #admin-root .notice {
-    animation: admin-fade-in 0.25s ease both;
-  }
-}
-
-@keyframes admin-fade-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  #admin-root *,
-  #admin-root *::before,
-  #admin-root *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-  }
 }
