@@ -110,6 +110,13 @@ const supabaseMock = {
   },
   // Only the stock lookup (product_metadata ... .in()) is supported.
   from: (table) => ({
+     update: (values) => ({
+      eq: async (column, value) => {
+        supabaseState.refundUpdates = supabaseState.refundUpdates || [];
+        supabaseState.refundUpdates.push({ table, values, column, value });
+        return { data: null, error: null };
+      },
+    }),
     select: () => ({
       in: async (column, ids) => {
         supabaseState.stockQueries.push({ table, column, ids: [...ids] });
