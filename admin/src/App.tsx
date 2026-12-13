@@ -15,7 +15,7 @@ import { ProductForm, Products } from './pages/Products';
 import { Orders } from './pages/Orders';
 import { Inventory } from './pages/Inventory';
 import { useIdleTimeout } from './lib/idle';
-
+import { Statements } from './pages/Statements';
 
 const emptyRoute = (): AdminRoute => readRoute();
 
@@ -209,7 +209,9 @@ export default function App() {
       case 'overview':
       default:
         return <Overview profile={auth.profile} products={products} orders={orders} loading={loading} error={loadError} onRetry={() => void loadData()} onNavigate={navigatePage} onAddProduct={() => setProductEditor('new')} />;
-    }
+      case 'statements':
+        return <Statements onToast={notify} />;
+      }
   };
 
   return (

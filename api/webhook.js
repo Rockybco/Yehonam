@@ -33,7 +33,7 @@
  */
 
 const { sendOrderConfirmationEmail } = require('../lib/email');
-const { markOrderRefunded, persistVerifiedOrder } = require('../lib/order-persistence');
+const { markOrderRefunded, persistVerifiedOrder, recordRefundedAmount } = require('../lib/order-persistence');
 const { withAllLineItems } = require('../lib/stripe-session');
 
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -211,14 +211,24 @@ module.exports = async (req, res) => {
           `[stripe] charge.refunded id=${charge.id} ` +
           `amount_refunded=${charge.amount_refunded} ${charge.currency} ` +
           `fully_refunded=${charge.refunded === true}`
+          
         );
 
         // Only a full refund changes the order. Partial refunds are logged
         // above and handled by the owner in Stripe.
+                const paymentIntentId = typeof charge.payment_intent === 'string'
+          ? charge.payment_intent
+          : (charge.payment_intent && charge.payment_intent.id) || '';
+
+        // Record the exact refunded total for every refund, partial or full,
+        // so statements show real amounts.
+        if (paymentIntentId) {
+          await recordRefundedAmount(paymentIntentId, charge.amount_refunded);
+        }
+
+        // Only a full refund changes the order status. Partial refunds keep
+        // the order Paid and show the refunded amount on the statement.
         if (charge.refunded === true) {
-          const paymentIntentId = typeof charge.payment_intent === 'string'
-            ? charge.payment_intent
-            : (charge.payment_intent && charge.payment_intent.id) || '';
           if (paymentIntentId) {
             const changed = await markOrderRefunded(paymentIntentId);
             console.log(

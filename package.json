@@ -21,6 +21,7 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",
     "nodemailer": "^10.6.1",
+    "pdfkit": "^0.21.0",
     "stripe": "^14.0.0"
   },
   "devDependencies": {

@@ -24,6 +24,7 @@ const ROUTES = new Map([
   ['invitations/accept', require('../lib/admin/handlers/invitations/accept')],
   ['password-reset', require('../lib/admin/handlers/password-reset')],
   ['ownership', require('../lib/admin/handlers/ownership')],
+    ['statements', require('../lib/admin/handlers/statements')],
 ]);
 
 function normalizePath(value) {
