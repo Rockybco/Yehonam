@@ -109,6 +109,14 @@ export const adminApi = {
       request<InventoryMovement[]>(`inventory-movements${productId ? `?productId=${encodeURIComponent(productId)}` : ''}`),
   },
 
+    statements: {
+    send: (payload: { start: string; end: string; email: string }) =>
+      request<{ sent: boolean; to: string; orders: number }>('statements', {
+        method: 'POST',
+        body: jsonBody(payload),
+      }),
+  },
+  
   settings: {
     get: () => request<StoreSettings>('settings'),
     update: (settings: StoreSettings) => request<StoreSettings>('settings', { method: 'PATCH', body: jsonBody(settings) }),

@@ -4,7 +4,7 @@ import type { LucideIcon } from 'lucide-react';
 import type { AdminProfile } from '../data/types';
 import { AdminAvatar } from './Avatar';
 
-export type Page = 'overview' | 'products' | 'categories' | 'orders' | 'inventory' | 'administrators';
+export type Page = 'overview' | 'products' | 'categories' | 'orders' | 'inventory' | 'administrators' | 'statements';
 
 export const PAGES: { key: Page; label: string; icon: LucideIcon; text: string; ownerOnly?: boolean }[] = [
   { key: 'overview', label: 'Overview', icon: LayoutDashboard, text: "Here's what's happening with your store." },
@@ -16,6 +16,13 @@ export const PAGES: { key: Page; label: string; icon: LucideIcon; text: string; 
     label: 'Administrators',
     icon: Users,
     text: 'Manage who can access the dashboard and who owns the store.',
+    ownerOnly: true,
+  },
+  {
+    key: 'statements',
+    label: 'Statements',
+    icon: Tags,
+    text: 'Download or email transaction statements.',
     ownerOnly: true,
   },
 ];
