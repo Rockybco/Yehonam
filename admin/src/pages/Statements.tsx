@@ -62,22 +62,28 @@ export function Statements({ onToast }: { onToast: (message: string, tone: 'succ
   };
 
   return (
-    <section className="card">
-      <h2>Transaction statement</h2>
-      <p className="muted">Verified paid and refunded orders for the period, in UTC dates.</p>
-      <div className="form-grid">
+    <section className="card" style={{ display: 'grid', gap: '24px' }}>
+      <div style={{ display: 'grid', gap: '8px' }}>
+        <h2>Transaction statement</h2>
+        <p className="muted">Verified paid and refunded orders for the period, in UTC dates.</p>
+      </div>
+
+      <div className="form-grid" style={{ gap: '20px' }}>
         <label>Start date<input type="date" value={start} onChange={(e) => setStart(e.target.value)} /></label>
         <label>End date<input type="date" value={end} onChange={(e) => setEnd(e.target.value)} /></label>
       </div>
-      <div className="actions">
-        <button type="button" className="btn primary" onClick={download} disabled={busy}>Download PDF</button>
-      </div>
-      <form onSubmit={send} className="form-grid">
-        <label>Send to email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
-        <div className="actions">
+
+      <form onSubmit={send} className="form-grid" style={{ gap: '20px' }}>
+        <label style={{ gridColumn: '1 / -1' }}>
+          Send to email
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        </label>
+        <div className="actions" style={{ gridColumn: '1 / -1', gap: '12px' }}>
           <button type="submit" className="btn" disabled={busy || !email.trim()}>Send by email</button>
+          <button type="button" className="btn primary" onClick={download} disabled={busy}>Download PDF</button>
         </div>
       </form>
+
       {error && <Notice tone="error">{error}</Notice>}
     </section>
   );
