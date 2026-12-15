@@ -14,16 +14,16 @@ import { Overview } from './pages/Overview';
 import { ProductForm, Products } from './pages/Products';
 import { Orders } from './pages/Orders';
 import { Inventory } from './pages/Inventory';
-import { useIdleTimeout } from './lib/idle';
 import { Statements } from './pages/Statements';
+import { useIdleTimeout } from './lib/idle';
 
 const emptyRoute = (): AdminRoute => readRoute();
 
 export default function App() {
   const auth = useAuth();
-    const idleWarning = useIdleTimeout(auth.status === 'signedIn', () => {
+  const idleWarning = useIdleTimeout(auth.status === 'signedIn', () => {
     void auth.signOut();
-   });
+  });
   const [route, setRoute] = useState<AdminRoute>(emptyRoute);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -136,10 +136,26 @@ export default function App() {
     }
   }, [notify]);
 
-  const saveProduct = async (product: Product) => {
+  // Create: the product is saved first, then the chosen image is uploaded to
+  // its new ID and attached. Edit: saved as before.
+  const saveProduct = async (product: Product, imageFile?: File) => {
     const isNew = !product.id;
     await runAction(async () => {
-      const saved = isNew ? await adminApi.products.create(product) : await adminApi.products.update(product);
+      let saved = isNew ? await adminApi.products.create(product) : await adminApi.products.update(product);
+
+      if (isNew && imageFile) {
+        try {
+          const imageUrl = await adminApi.uploadProductImage(saved.id, imageFile);
+          saved = await adminApi.products.update({ ...saved, imageUrl });
+        } catch (error) {
+          setProducts((current) => [saved, ...current]);
+          setProductEditor(null);
+          throw new Error(
+            `Product created, but the image failed to upload: ${error instanceof Error ? error.message : 'unknown error'}. Edit the product to add it.`,
+          );
+        }
+      }
+
       setProducts((current) => isNew ? [saved, ...current] : current.map((item) => (item.id === saved.id ? saved : item)));
       setProductEditor(null);
     }, isNew ? 'Product created.' : 'Product updated.');
@@ -206,12 +222,12 @@ export default function App() {
         return auth.profile?.role === 'owner'
           ? <Administrators onNotify={notify} />
           : <Overview profile={auth.profile} products={products} orders={orders} loading={loading} error={loadError} onRetry={() => void loadData()} onNavigate={navigatePage} onAddProduct={() => setProductEditor('new')} />;
+      case 'statements':
+        return <Statements onToast={notify} />;
       case 'overview':
       default:
         return <Overview profile={auth.profile} products={products} orders={orders} loading={loading} error={loadError} onRetry={() => void loadData()} onNavigate={navigatePage} onAddProduct={() => setProductEditor('new')} />;
-      case 'statements':
-        return <Statements onToast={notify} />;
-      }
+    }
   };
 
   return (
@@ -255,7 +271,8 @@ export default function App() {
           <p>You will need to sign in again to manage the store.</p>
         </Modal>
       )}
-{idleWarning && <div className="notice notice-warning" role="status">You'll be signed out in 1 minute due to inactivity.</div>}
+
+      {idleWarning && <div className="notice notice-warning" role="status">You'll be signed out in 1 minute due to inactivity.</div>}
       <Toaster toasts={toasts} dismiss={dismiss} />
     </>
   );
