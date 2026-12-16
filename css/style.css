@@ -2283,3 +2283,28 @@ body[data-page="confirmation"] .scroll-progress {
     transform: none !important;
   }
 }
+/* --- PRODUCT CARD ACTIONS: MOBILE --- */
+@media (max-width: 600px) {
+  .product-card-actions {
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .product-card-actions .btn,
+  .product-card-actions button,
+  .product-card-actions a {
+    width: 100%;
+    min-height: 44px;
+    padding: 12px 14px;
+    font-size: 0.78rem;
+    letter-spacing: 1px;
+    white-space: normal;
+    justify-content: center;
+    text-align: center;
+    line-height: 1.2;
+  }
+
+  .product-info { padding: 16px; }
+  .product-name { font-size: 0.95rem; }
+}
