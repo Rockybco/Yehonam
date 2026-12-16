@@ -4,13 +4,12 @@ import type { LucideIcon } from 'lucide-react';
 import type { AdminProfile } from '../data/types';
 import { AdminAvatar } from './Avatar';
 
-export type Page = 'overview' | 'products' | 'categories' | 'orders' | 'inventory' | 'administrators' | 'statements';
+export type Page = 'overview' | 'products' | 'categories' | 'orders' | 'administrators' | 'statements';
 
 export const PAGES: { key: Page; label: string; icon: LucideIcon; text: string; ownerOnly?: boolean }[] = [
   { key: 'overview', label: 'Overview', icon: LayoutDashboard, text: "Here's what's happening with your store." },
   { key: 'products', label: 'Products', icon: Package, text: 'Manage your catalogue, pricing and visibility.' },
   { key: 'orders', label: 'Orders', icon: ShoppingBag, text: 'Track payments and fulfil customer orders.' },
-  { key: 'inventory', label: 'Inventory', icon: Warehouse, text: 'Keep stock levels accurate and spot shortages early.' },
   {
     key: 'administrators',
     label: 'Administrators',

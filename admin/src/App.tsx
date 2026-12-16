@@ -216,8 +216,6 @@ export default function App() {
         return <Products products={products} categories={categories} busy={busy} onNew={() => setProductEditor('new')} onEdit={setProductEditor} onArchive={archiveProduct} />;
       case 'orders':
         return <Orders orders={orders} products={products} busy={busy} onStatusChange={updateFulfilment} />;
-      case 'inventory':
-        return <Inventory products={products} categories={categories} movements={movements} busy={busy} onAdjust={adjustStock} />;
       case 'administrators':
         return auth.profile?.role === 'owner'
           ? <Administrators onNotify={notify} />
