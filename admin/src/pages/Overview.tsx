@@ -110,7 +110,7 @@ export function Overview({ profile, products, orders, loading, error, onRetry, o
               <div className="quick gap-top">
                 <button type="button" className="btn primary" onClick={onAddProduct}><Plus size={16} />Add product</button>
                 <button type="button" className="btn" onClick={() => onNavigate('orders')}><ShoppingBag size={16} />View orders</button>
-                <button type="button" className="btn" onClick={() => onNavigate('inventory')}><Warehouse size={16} />Manage inventory</button>
+                
               </div>
             </section>
           </div>
