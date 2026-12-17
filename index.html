@@ -443,6 +443,45 @@
     </svg>
   </a>
 
+    <script>
+    (function () {
+      fetch('/api/site-settings', { cache: 'no-store' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (data) {
+          var hero = data && data.hero;
+          if (!hero || hero.type === 'default' || !hero.url) return;
+          var section = document.querySelector('.hero.hero-poster');
+          if (!section) return;
+
+          if (hero.type === 'image') {
+            var bg = section.querySelector('.hero-bg');
+            if (bg) {
+              bg.style.backgroundImage = 'linear-gradient(90deg, rgba(10,25,18,0.85) 0%, rgba(10,25,18,0.45) 35%, rgba(10,25,18,0) 60%), url("' + hero.url + '")';
+            }
+            return;
+          }
+
+          if (hero.type === 'video') {
+            var video = document.createElement('video');
+            video.className = 'hero-video';
+            video.src = hero.url;
+            video.autoplay = true;
+            video.muted = true;
+            video.loop = true;
+            video.playsInline = true;
+            video.setAttribute('aria-hidden', 'true');
+            section.insertBefore(video, section.firstChild);
+            var bgEl = section.querySelector('.hero-bg');
+            if (bgEl) bgEl.style.backgroundImage = 'none';
+            var overlay = document.createElement('div');
+            overlay.className = 'hero-video-overlay';
+            section.insertBefore(overlay, video.nextSibling);
+          }
+        })
+        .catch(function () { /* keep the default poster */ });
+    })();
+  </script>
+
   <script src="js/cart.js"></script>
   <script src="js/shop.js"></script>
   <script src="js/main.js"></script>
