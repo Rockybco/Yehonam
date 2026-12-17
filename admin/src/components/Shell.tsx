@@ -1,10 +1,9 @@
 import type { ReactNode } from 'react';
-import { Bell, LayoutDashboard, LogOut, Menu, Package, PanelLeftClose, PanelLeftOpen, ShoppingBag, Tags, Users, Warehouse } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+import { Bell, Image, LayoutDashboard, LogOut, Menu, Package, PanelLeftClose, PanelLeftOpen, ShoppingBag, Tags, Users } from 'lucide-react';import type { LucideIcon } from 'lucide-react';
 import type { AdminProfile } from '../data/types';
 import { AdminAvatar } from './Avatar';
 
-export type Page = 'overview' | 'products' | 'categories' | 'orders' | 'administrators' | 'statements';
+export type Page = 'overview' | 'products' | 'categories' | 'orders' | 'administrators' | 'statements' | 'homepage';
 
 export const PAGES: { key: Page; label: string; icon: LucideIcon; text: string; ownerOnly?: boolean }[] = [
   { key: 'overview', label: 'Overview', icon: LayoutDashboard, text: "Here's what's happening with your store." },
@@ -22,6 +21,13 @@ export const PAGES: { key: Page; label: string; icon: LucideIcon; text: string; 
     label: 'Statements',
     icon: Tags,
     text: 'Download or email transaction statements.',
+    ownerOnly: true,
+  },
+  {
+    key: 'homepage',
+    label: 'Homepage',
+    icon: Image,
+    text: 'Choose the image or video shown on the homepage.',
     ownerOnly: true,
   },
 ];
